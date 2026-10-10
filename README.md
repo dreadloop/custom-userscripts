@@ -7,6 +7,7 @@ Personal Tampermonkey scripts, maintained as independently installable `.user.js
 - [HTML5 video speed hotkeys](scripts/html5-video-speed-hotkeys.user.js): press `U` to increase speed or `H` to decrease it in steps of 0.25x, with an on-screen speed indicator.
 - [YouTube Not interested button](scripts/youtube-not-interested.user.js): adds a shortcut beside eligible video menus that invokes YouTube's native Not interested action (English interface).
 - [YouTube Inline PiP Button](scripts/youtube-inline-pip.user.js): toggles the current player's picture-in-picture mode beside its settings button.
+- [YouTube Native Transcript Button + Copy](scripts/youtube-native-transcript.user.js): adds a Transcript button between Like and Share and a Copy button to YouTube's native transcript panel. Imported as provided; review pending.
 
 For video speed hotkeys, use unmodified keys outside editable fields. Speed is bounded between 0.25x and 16x. The script prefers a fullscreen or focused player, then a visible playing video, then the largest visible video. The indicator uses the classic YouTube popup appearance and disappears after 500 milliseconds.
 
