@@ -5,8 +5,11 @@ Personal Tampermonkey scripts, maintained as independently installable `.user.js
 ## Scripts
 
 - [HTML5 video speed hotkeys](scripts/html5-video-speed-hotkeys.user.js): press `U` to increase speed or `H` to decrease it in steps of 0.25x, with an on-screen speed indicator.
+- [YouTube Not interested button](scripts/youtube-not-interested.user.js): adds a shortcut beside eligible video menus that invokes YouTube's native Not interested action (English interface).
 
-Use unmodified keys outside editable fields. Speed is bounded between 0.25x and 16x. The script prefers a fullscreen or focused player, then a visible playing video, then the largest visible video. The indicator uses the classic YouTube popup appearance and disappears after 500 milliseconds.
+For video speed hotkeys, use unmodified keys outside editable fields. Speed is bounded between 0.25x and 16x. The script prefers a fullscreen or focused player, then a visible playing video, then the largest visible video. The indicator uses the classic YouTube popup appearance and disappears after 500 milliseconds.
+
+The Not interested shortcut appears only when the native menu exposes a recognizable English action. It checks that the opened action belongs to the selected video before invoking it. If the shortcut is missing or unavailable, use the video's native menu.
 
 ## Layout
 
@@ -18,15 +21,23 @@ Drop custom scripts into `scripts/`. Preserve their current contents and metadat
 
 Add per-script folders or tests when a script needs supporting files. No build step is required for standalone scripts.
 
+## Metadata
+
+Reviewed collection scripts use the neutral namespace `custom-userscripts`. Order header fields as `@name`, `@namespace`, `@version`, `@description`, `@match`, `@run-at`, optional `@noframes`, and `@grant`.
+
+Use independent three-part versions and explicit `@run-at document-idle` unless a script needs earlier execution. Limit matches and grants to the script's needs. Use `@noframes` only when execution should be limited to the main page; the video speed script also runs inside matching embedded frames.
+
+Add optional metadata only when needed. Avoid identity-bearing values and unnecessary external URLs. Preserve attribution for adapted scripts and resolve identifying attribution before sharing.
+
 ## Maintenance
 
 Edit the repository files, then install the reviewed version into Tampermonkey. If you make a quick fix in Tampermonkey, copy it back here before further work.
 
 For each change, inspect the diff, run relevant checks, and verify affected behavior in Tampermonkey. Update that script's `@version` for an accepted change to its behavior or metadata. Each script has its own version.
 
-To install a script, create a new script in Tampermonkey's dashboard, replace the editor contents with the complete `.user.js` file, and save. To update an installed script, replace its existing editor contents and save. Confirm the intended script is enabled and test it on its target site.
+To install a script, create a new script in Tampermonkey's dashboard, replace the editor contents with the complete `.user.js` file, and save. To update an installed script, replace its existing editor contents and save. Reload the target page, confirm the intended script is enabled, and test it.
 
-Update through the existing editor even when a script's name changes, so you retain one installed copy.
+Update through the existing editor even when a script's name or namespace changes, so you retain one installed copy.
 
 ## Checks
 

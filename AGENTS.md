@@ -14,7 +14,8 @@
 - Inspect Git status before editing and preserve existing changes. When a remote exists, check its status before integrating changes; do not overwrite local work.
 - Keep site matches, grants, and network permissions limited to what the script needs. Explain any permission expansion.
 - Preserve the script's name and namespace when updating it unless an identity change is requested. Check update URLs on adapted scripts so upstream updates do not silently replace custom changes.
-- Update the affected script's version for an accepted behavior or metadata change. Versions are independent across scripts.
+- For new scripts or explicitly authorized header normalization, use the neutral namespace `custom-userscripts` and the metadata order in `README.md`. Declare execution timing explicitly and keep matches, grants, and frame restrictions specific to each script. Preserve imported headers until normalization is authorized.
+- Update the affected script's version for an accepted behavior or metadata change. Use independent three-part versions without resetting existing versions.
 - Run checks appropriate to the change. Add focused regression tests for meaningful logic when practical; do not introduce a test framework just for trivial checks.
 - For DOM or interaction changes, verify relevant behavior in Tampermonkey when authorized browser access is available. Use disposable fixtures or isolated state for automated tests. Distinguish automated checks from live browser verification and report limits.
 - When scripts attach listeners, observers, or timers, account for repeated initialization, page navigation, and cleanup.

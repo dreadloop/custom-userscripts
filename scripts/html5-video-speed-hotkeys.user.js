@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         HTML5 Video Speed Hotkeys
-// @namespace    local
-// @version      1.4
+// @namespace    custom-userscripts
+// @version      1.4.1
 // @description  Adjust HTML5 video speed with U/H in 0.25x steps, with a brief on-screen indicator.
 // @match        *://*/*
+// @run-at       document-idle
 // @grant        none
 // ==/UserScript==
 
