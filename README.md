@@ -6,10 +6,13 @@ Personal Tampermonkey scripts, maintained as independently installable `.user.js
 
 - [HTML5 video speed hotkeys](scripts/html5-video-speed-hotkeys.user.js): press `U` to increase speed or `H` to decrease it in steps of 0.25x, with an on-screen speed indicator.
 - [YouTube Not interested button](scripts/youtube-not-interested.user.js): adds a shortcut beside eligible video menus that invokes YouTube's native Not interested action (English interface).
+- [YouTube Inline PiP Button](scripts/youtube-inline-pip.user.js): toggles the current player's picture-in-picture mode beside its settings button.
 
 For video speed hotkeys, use unmodified keys outside editable fields. Speed is bounded between 0.25x and 16x. The script prefers a fullscreen or focused player, then a visible playing video, then the largest visible video. The indicator uses the classic YouTube popup appearance and disappears after 500 milliseconds.
 
 The Not interested shortcut appears only when the native menu exposes a recognizable English action. It checks that the opened action belongs to the selected video before invoking it. If the shortcut is missing or unavailable, use the video's native menu.
+
+The PiP button runs on desktop YouTube (`www.youtube.com`) when the browser's standard Picture-in-Picture API is available. It preserves YouTube's icon and control styling. Entry is disabled until the video is ready or while the video blocks PiP; an active session can still be exited. Keyboard activation uses Enter or Space. Navigating within YouTube does not automatically close a PiP session.
 
 ## Layout
 
