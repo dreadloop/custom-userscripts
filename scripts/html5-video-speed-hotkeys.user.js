@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HTML5 Video Speed Hotkeys
 // @namespace    custom-userscripts
-// @version      1.4.1
+// @version      1.4.4
 // @description  Adjust HTML5 video speed with U/H in 0.25x steps, with a brief on-screen indicator.
 // @match        *://*/*
 // @run-at       document-idle
@@ -88,11 +88,11 @@
         host.setAttribute('role', 'status');
         host.setAttribute('aria-live', 'polite');
         host.setAttribute('aria-atomic', 'true');
-        // Fixed positioning and an owned shadow root leave the player's layout and styles alone.
+        // An owned shadow root leaves the player's styles alone.
         const hostStyles = {
-            all: 'initial', position: 'fixed', display: 'block', margin: '0', padding: '0',
+            all: 'initial', position: 'absolute', display: 'block', margin: '0', padding: '0',
             border: '0', width: 'max-content', height: 'auto', inset: 'auto',
-            transform: 'translateX(-50%)', zIndex: '2147483647', pointerEvents: 'none',
+            transform: 'translateX(-50%)', zIndex: 'auto', pointerEvents: 'none',
             background: 'transparent', maxWidth: 'calc(100vw - 16px)',
         };
         for (const [property, value] of Object.entries(hostStyles)) {
@@ -109,7 +109,6 @@
             whiteSpace: 'nowrap', textAlign: 'center', pointerEvents: 'none',
         });
         root.appendChild(text);
-        if (typeof host.showPopover === 'function') host.setAttribute('popover', 'manual');
         const record = { video, host, text, timer: null, fullscreen: null };
         indicators.set(video, record);
         return record;
@@ -121,32 +120,57 @@
             hideIndicator(record);
             return;
         }
-        const fullscreen = document.fullscreenElement;
+        const fullscreen = document.fullscreenElement?.contains(video) ? document.fullscreenElement : null;
         const player = video.closest('.html5-video-player, #movie_player');
-        const anchor = fullscreen?.contains(video) ? fullscreen : player || video;
+        const anchor = fullscreen || player || video;
         const rect = anchor.getBoundingClientRect();
         // Classic YouTube text uses 175% of the player's font; other sites use a stable size.
         const playerFont = player ? parseFloat(getComputedStyle(player).fontSize) : 11;
         text.style.fontSize = (playerFont * 1.75) + 'px';
-        host.style.setProperty('left', Math.max(24, Math.min(window.innerWidth - 24, rect.left + rect.width / 2)) + 'px', 'important');
-        host.style.setProperty('top', Math.max(8, Math.min(window.innerHeight - 48, rect.top + rect.height * 0.1)) + 'px', 'important');
-
         const hasPopover = typeof host.showPopover === 'function';
-        const parent = fullscreen && fullscreen.tagName !== 'VIDEO' ? fullscreen : document.body;
+        const nativeFullscreen = fullscreen?.tagName === 'VIDEO';
+        const parent = nativeFullscreen ? document.body : video.parentElement;
         // A video element cannot render an ordinary child overlay in native fullscreen.
-        if (!parent || (!hasPopover && fullscreen?.tagName === 'VIDEO')) {
+        if (!parent || (!hasPopover && nativeFullscreen)) {
             hideIndicator(record);
             return;
         }
-        // An already-open popover sits below a newly promoted fullscreen element until reopened.
-        if (hasPopover && record.fullscreen !== fullscreen && host.matches(':popover-open')) host.hidePopover();
+        if (hasPopover && host.matches(':popover-open') && (!nativeFullscreen || record.fullscreen !== fullscreen)) host.hidePopover();
         record.fullscreen = fullscreen;
-        if (host.parentElement !== parent) parent.appendChild(host);
-        if (hasPopover && !host.matches(':popover-open')) {
+        // Share the video's layer and clipping ancestors so player decorations cover both.
+        // Only native video fullscreen needs an overlay in the browser's top layer.
+        if (nativeFullscreen) host.setAttribute('popover', 'manual');
+        else host.removeAttribute('popover');
+        host.style.setProperty('position', nativeFullscreen ? 'fixed' : 'absolute', 'important');
+        host.style.setProperty('z-index', getComputedStyle(video).zIndex, 'important');
+        if (nativeFullscreen) {
+            if (host.parentElement !== parent) parent.appendChild(host);
+        } else if (video.nextSibling !== host) {
+            video.after(host);
+        }
+
+        const left = rect.left + rect.width / 2;
+        const top = rect.top + rect.height * 0.1;
+        if (nativeFullscreen) {
+            host.style.setProperty('left', left + 'px', 'important');
+            host.style.setProperty('top', top + 'px', 'important');
+        } else {
+            // Measure the actual containing block without changing page-owned layout.
+            // This also accounts for scrolled ancestors, borders, and scaled players.
+            host.style.setProperty('left', '0px', 'important');
+            host.style.setProperty('top', '0px', 'important');
+            const origin = host.getBoundingClientRect();
+            const style = getComputedStyle(host);
+            const scaleX = origin.width / parseFloat(style.width) || 1;
+            const scaleY = origin.height / parseFloat(style.height) || 1;
+            host.style.setProperty('left', ((left - origin.left - origin.width / 2) / scaleX) + 'px', 'important');
+            host.style.setProperty('top', ((top - origin.top) / scaleY) + 'px', 'important');
+        }
+        if (nativeFullscreen && !host.matches(':popover-open')) {
             try {
                 host.showPopover();
             } catch {
-                if (fullscreen?.tagName === 'VIDEO') hideIndicator(record);
+                hideIndicator(record);
             }
         }
     }

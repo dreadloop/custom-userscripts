@@ -249,6 +249,18 @@ test('an existing indicator renders above actual wrapper and video fullscreen', 
             const hidden = await page.screenshot({ clip: rect });
             // Native video controls can capture hit tests above a visible popover, so check actual paint.
             assert.equal(shown.equals(hidden), false, target + ' must paint the indicator above fullscreen');
+            await host.evaluate(element => element.style.setProperty('opacity', '1', 'important'));
+            await page.evaluate(() => new Promise((resolve, reject) => {
+                document.addEventListener('fullscreenchange', resolve, { once: true });
+                document.exitFullscreen().catch(reject);
+            }));
+            await page.clock.runFor(32);
+            assert.equal(await host.getAttribute('popover'), null, 'Exiting fullscreen returns to ordinary page stacking.');
+            const restoredRect = await host.boundingBox();
+            const restoredShown = await page.screenshot({ clip: restoredRect });
+            await host.evaluate(element => element.style.setProperty('opacity', '0', 'important'));
+            const restoredHidden = await page.screenshot({ clip: restoredRect });
+            assert.equal(restoredShown.equals(restoredHidden), false, 'The existing popup remains visible after leaving fullscreen.');
         }, '<div id="player"><video id="first"></video></div><button id="enter">Fullscreen</button>');
     }
 });
@@ -335,6 +347,167 @@ test('page-owned indicator classes and wrapper layout remain unchanged', async (
         <div class="global-speed-overlay" style="color:red">Page-owned content</div>
         </div>`);
 });
+
+test('the page header occludes the scrolled indicator while its exposed portion still paints', async () => {
+    await fixture(async page => {
+        await page.clock.install();
+        await page.clock.pauseAt(Date.now() + 100);
+        await page.evaluate(() => window.scrollTo(0, 110));
+        const headerClip = { x: 0, y: 0, width: 1000, height: 56 };
+        const headerBefore = await page.screenshot({ clip: headerClip });
+        await key(page);
+        const headerAfter = await page.screenshot({ clip: headerClip });
+        assert.ok(headerBefore.equals(headerAfter), 'The indicator must not paint over the opaque header.');
+        const popup = page.locator('[data-video-speed-hotkeys]');
+        const rect = await popup.boundingBox();
+        assert.ok(Math.abs(rect.y - 30) < 0.05, 'The popup remains anchored to the scrolled player.');
+        assert.ok(rect.y + rect.height > 56, 'Part of the popup is still below the header.');
+        const exposed = { x: rect.x, y: 56, width: rect.width, height: rect.y + rect.height - 56 };
+        const shown = await page.screenshot({ clip: exposed });
+        await popup.evaluate(element => element.style.setProperty('opacity', '0', 'important'));
+        const hidden = await page.screenshot({ clip: exposed });
+        assert.equal(shown.equals(hidden), false, 'The part inside the visible player must still paint.');
+    }, `<header style="position:fixed;inset:0 0 auto;height:56px;background:#151515;z-index:2020">Page header</header>
+        <div id="player" class="html5-video-player" style="position:relative;margin-top:100px;width:800px;font-size:11px;background:#536478">
+        <video id="first" style="width:800px;height:400px"></video></div><div style="height:1500px"></div>`);
+});
+
+test('indicator geometry respects transformed players without changing their layout', async () => {
+    await fixture(async page => {
+        await key(page);
+        const geometry = await page.evaluate(() => {
+            const player = document.querySelector('#player');
+            const rect = player.getBoundingClientRect();
+            const popup = document.querySelector('[data-video-speed-hotkeys]').getBoundingClientRect();
+            return {
+                topOffset: popup.top - rect.top,
+                centerOffset: popup.left + popup.width / 2 - (rect.left + rect.width / 2),
+                height: rect.height,
+                style: player.getAttribute('style'),
+            };
+        });
+        assert.ok(Math.abs(geometry.topOffset - geometry.height * 0.1) < 0.1);
+        assert.ok(Math.abs(geometry.centerOffset) < 0.1);
+        assert.equal(geometry.style, 'margin:100px 0 0 80px;width:800px;transform:scale(0.75);transform-origin:top left');
+    }, `<div id="player" class="html5-video-player" style="margin:100px 0 0 80px;width:800px;transform:scale(0.75);transform-origin:top left">
+        <video id="first" style="width:800px;height:400px"></video></div>`);
+});
+
+test('a player strip that covers the video also covers the indicator', async () => {
+    await fixture(async page => {
+        await page.clock.install();
+        await page.clock.pauseAt(Date.now() + 100);
+        await page.evaluate(() => window.scrollTo(0, 110));
+        await key(page);
+        const popup = page.locator('[data-video-speed-hotkeys]');
+        const strip = { x: 300, y: 40, width: 200, height: 16 };
+        const exposed = { x: 300, y: 56, width: 200, height: 19 };
+        const stripShown = await page.screenshot({ clip: strip });
+        const exposedShown = await page.screenshot({ clip: exposed });
+        await popup.evaluate(element => element.style.setProperty('opacity', '0', 'important'));
+        const stripHidden = await page.screenshot({ clip: strip });
+        const exposedHidden = await page.screenshot({ clip: exposed });
+        assert.ok(stripShown.equals(stripHidden), 'The strip must cover the popup as it covers the video.');
+        assert.equal(exposedShown.equals(exposedHidden), false, 'The uncovered part of the popup remains visible.');
+    }, `<header style="position:fixed;inset:0 0 auto;height:40px;background:#111;z-index:2020"></header>
+        <div id="movie_player" class="html5-video-player" style="position:relative;z-index:0;margin-top:100px;width:800px;font-size:11px;background:#536478">
+        <div><video id="first" style="width:800px;height:400px"></video></div>
+        <div style="position:absolute;top:50px;left:0;width:100%;height:16px;background:#0c0c0c;border-top:1px solid #303030;box-sizing:border-box;z-index:10"></div>
+        </div><div style="height:1500px"></div>`);
+});
+
+test('the indicator shares the video container clipping boundary', async () => {
+    await fixture(async page => {
+        await page.clock.install();
+        await page.clock.pauseAt(Date.now() + 100);
+        await key(page);
+        const popup = page.locator('[data-video-speed-hotkeys]');
+        const clipped = { x: 300, y: 140, width: 200, height: 16 };
+        const exposed = { x: 300, y: 156, width: 200, height: 25 };
+        const clippedShown = await page.screenshot({ clip: clipped });
+        const exposedShown = await page.screenshot({ clip: exposed });
+        await popup.evaluate(element => element.style.setProperty('opacity', '0', 'important'));
+        const clippedHidden = await page.screenshot({ clip: clipped });
+        const exposedHidden = await page.screenshot({ clip: exposed });
+        assert.ok(clippedShown.equals(clippedHidden), 'The popup must inherit the video container clipping.');
+        assert.equal(exposedShown.equals(exposedHidden), false, 'The unclipped portion must still paint.');
+    }, `<div class="html5-video-player" style="position:relative;margin-top:100px;width:800px;font-size:11px;background:#536478">
+        <div style="clip-path:inset(56px 0 0)"><video id="first" style="width:800px;height:400px"></video></div></div>`);
+});
+
+test('a clipped player does not paint its indicator outside the clipping container', async () => {
+    await fixture(async page => {
+        await page.clock.install();
+        await page.clock.pauseAt(Date.now() + 100);
+        await key(page);
+        const popup = page.locator('[data-video-speed-hotkeys]');
+        const outsideClip = { x: 300, y: 80, width: 200, height: 20 };
+        const insideClip = { x: 300, y: 100, width: 200, height: 25 };
+        const outsideShown = await page.screenshot({ clip: outsideClip });
+        const insideShown = await page.screenshot({ clip: insideClip });
+        await popup.evaluate(element => element.style.setProperty('opacity', '0', 'important'));
+        const outsideHidden = await page.screenshot({ clip: outsideClip });
+        const insideHidden = await page.screenshot({ clip: insideClip });
+        assert.ok(outsideShown.equals(outsideHidden), 'The clipped part must not paint outside the player container.');
+        assert.equal(insideShown.equals(insideHidden), false, 'The unclipped part must still paint.');
+    }, `<div style="position:relative;overflow:hidden;margin-top:100px;height:200px;width:800px;background:#536478">
+        <div class="html5-video-player" style="position:relative;top:-60px;font-size:11px">
+        <video id="first" style="width:800px;height:400px"></video></div></div>`);
+});
+
+for (const nested of [false, true]) {
+    test(`the indicator stays anchored during ${nested ? 'nested container' : 'page'} scrolling`, async () => {
+        const player = `<div id="player" class="html5-video-player" style="margin-top:100px;width:800px;font-size:11px">
+            <video id="first" style="width:800px;height:400px"></video>
+            </div><div style="height:1500px"></div>`;
+        await fixture(async page => {
+            await page.clock.install();
+            await page.clock.pauseAt(Date.now() + 100);
+            const position = () => page.evaluate(() => {
+                const anchor = document.querySelector('#player').getBoundingClientRect();
+                const popup = document.querySelector('[data-video-speed-hotkeys]').getBoundingClientRect();
+                return {
+                    top: popup.top,
+                    relativeTop: popup.top - anchor.top,
+                    centerOffset: popup.left + popup.width / 2 - (anchor.left + anchor.width / 2),
+                    anchorHeight: anchor.height,
+                };
+            });
+            // Absolute layout quantizes coordinates to subpixels, including after text changes.
+            const samePosition = (actual, expected, message) => {
+                for (const property of Object.keys(expected)) {
+                    assert.ok(Math.abs(actual[property] - expected[property]) < 0.05, `${message} (${property})`);
+                }
+            };
+            const scroll = async amount => {
+                await page.evaluate(({ amount, nested }) => {
+                    const target = nested ? document.querySelector('#scroller') : window;
+                    target.scrollTo(0, amount);
+                    target.dispatchEvent(new Event('scroll'));
+                }, { amount, nested });
+                await page.clock.runFor(32);
+            };
+
+            await key(page);
+            const initial = await position();
+            assert.ok(Math.abs(initial.relativeTop - initial.anchorHeight * 0.1) < 0.05);
+            await scroll(200);
+            const scrolled = await position();
+            assert.ok(Math.abs(scrolled.relativeTop - initial.relativeTop) < 0.05, 'Scrolling must not shift the popup within the player.');
+            assert.ok(Math.abs(scrolled.centerOffset) < 0.05);
+            assert.ok(Math.abs(scrolled.top - (initial.top - 200)) < 0.05);
+            assert.ok(scrolled.top < 0, 'The anchor can scroll above the viewport while part of the video remains visible.');
+
+            await key(page, { key: 'h' });
+            samePosition(await position(), scrolled, 'Changing speed on a scrolled page uses the same anchor.');
+            await scroll(0);
+            samePosition(await position(), initial, 'The popup returns with the player while its timer is active.');
+            await scroll(600);
+            assert.equal(await page.locator('[data-video-speed-hotkeys]').count(), 0, 'An offscreen player releases its popup.');
+            assert.deepEqual(await rates(page), { first: 1 });
+        }, nested ? `<div id="scroller" style="height:600px;overflow:auto">${player}</div>` : player);
+    });
+}
 
 test('reinitialization does not double changes and pagehide clears indicators', async () => {
     await fixture(async page => {
