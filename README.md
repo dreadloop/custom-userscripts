@@ -7,13 +7,17 @@ Personal Tampermonkey scripts, maintained as independently installable `.user.js
 - [HTML5 video speed hotkeys](scripts/html5-video-speed-hotkeys.user.js): press `U` to increase speed or `H` to decrease it in steps of 0.25x, with an on-screen speed indicator.
 - [YouTube Not interested button](scripts/youtube-not-interested.user.js): adds a shortcut beside eligible video menus that invokes YouTube's native Not interested action (English interface).
 - [YouTube Inline PiP Button](scripts/youtube-inline-pip.user.js): toggles the current player's picture-in-picture mode beside its settings button.
-- [YouTube Native Transcript Button + Copy](scripts/youtube-native-transcript.user.js): adds a Transcript button between Like and Share and a Copy button to YouTube's native transcript panel. Imported as provided; review pending.
+- [YouTube Native Transcript Button + Copy](scripts/youtube-native-transcript.user.js): adds a Transcript shortcut between Like/Dislike and Share and a Copy button beside the native transcript panel's Close button.
 
 For video speed hotkeys, use unmodified keys outside editable fields. Speed is bounded between 0.25x and 16x. The script prefers a fullscreen or focused player, then a visible playing video, then the largest visible video. The indicator uses the classic YouTube popup appearance and disappears after 500 milliseconds.
 
 The Not interested shortcut appears only when the native menu exposes a recognizable English action. It checks that the opened action belongs to the selected video before invoking it. If the shortcut is missing or unavailable, use the video's native menu.
 
 The PiP button runs on desktop YouTube (`www.youtube.com`) when the browser's standard Picture-in-Picture API is available. It preserves YouTube's icon and control styling. Entry is disabled until the video is ready or while the video blocks PiP; an active session can still be exited. Keyboard activation uses Enter or Space. Navigating within YouTube does not automatically close a PiP session.
+
+The transcript shortcut opens YouTube's native transcript through its description control. Copy writes plain text without timestamps to the clipboard, preserving repeated lines. It uses the loaded transcript data or the selected caption track. It reports failure if the complete transcript or selected language cannot be identified, rather than copying only visible rows or switching languages. Searching the panel uses the full caption track when available.
+
+The transcript script reads YouTube's page data through `unsafeWindow` and writes the clipboard through `GM_setClipboard`. It does not read the clipboard or store transcripts. Caption fallback requests run only after Copy is pressed, stay on `www.youtube.com/api/timedtext`, use existing YouTube cookies, and reject redirects. Navigating cancels pending work before a clipboard write is issued; a write already submitted to the browser or Tampermonkey cannot be recalled.
 
 ## Layout
 
