@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube - Not Interested Button
 // @namespace    custom-userscripts
-// @version      1.2.6
+// @version      1.2.7
 // @description  Adds a Not interested shortcut beside eligible video menus on English-language YouTube.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -74,7 +74,7 @@
         html[dark] .${CLASS} { color: var(--yt-spec-text-primary, #f1f1f1); }
         .${CLASS}:hover { background: var(--yt-spec-badge-chip-background, rgba(128,128,128,.2)); }
         .${CLASS}:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
-        .${CLASS}:disabled { opacity: .45; cursor: wait; }
+        .${CLASS}:disabled { opacity: .45; cursor: pointer; }
         .${CLASS} svg { width: 24px; height: 24px; pointer-events: none; }
     `;
     document.head.append(style);
