@@ -248,6 +248,33 @@ test('recognized legacy and modern models invoke exactly their matching native a
     }
 });
 
+test('a lockup nested in a rich item is one card with one working shortcut', async () => {
+    await fixture(async page => {
+        const reads = await page.evaluate(async () => {
+            const counts = { flat: 0, nested: 0 };
+            for (const id of ['flat', 'nested']) {
+                const card = window.makeCard(id);
+                const owner = card.querySelector('ytd-menu-renderer');
+                const model = owner.data;
+                Object.defineProperty(owner, 'data', { get: () => { counts[id]++; return model; } });
+                if (id === 'nested') {
+                    const lockup = document.createElement('yt-lockup-view-model');
+                    lockup.append(...card.childNodes);
+                    card.append(lockup);
+                }
+            }
+            await new Promise(resolve => setTimeout(resolve, 300));
+            return counts;
+        });
+        assert.equal(await page.locator('#nested .yt-quick-not-interested').count(), 1);
+        assert.ok(reads.flat > 0);
+        assert.equal(reads.nested, reads.flat, 'A nested lockup must not be decorated a second time.');
+        await page.evaluate(() => document.querySelector('#nested .yt-quick-not-interested').click());
+        await page.waitForFunction(() => window.actions === 1);
+        await settled(page);
+    });
+});
+
 test('eligibility requires an exact English label and a nonempty feedback token', async () => {
     for (const options of [
         { token: '' }, { token: '   ' }, { token: null },
@@ -491,6 +518,29 @@ test('native rendering completion discovers models that hydrate after the retry 
             assert.equal((await state(page)).actions, 0);
         }, { variant: 'modern' });
     }
+});
+
+test('a container rendering event leaves cards that already have a shortcut alone', async () => {
+    await fixture(async page => {
+        const reads = await page.evaluate(async () => {
+            const counts = { decorated: 0, bare: 0 };
+            const decorated = window.makeCard('decorated');
+            await new Promise(resolve => setTimeout(resolve, 300));
+            const bare = window.makeCard('bare', '');
+            await new Promise(resolve => setTimeout(resolve, 2500));
+            for (const [name, card] of [['decorated', decorated], ['bare', bare]]) {
+                const owner = card.querySelector('ytd-menu-renderer');
+                const model = owner.data;
+                Object.defineProperty(owner, 'data', { get: () => { counts[name]++; return model; } });
+            }
+            decorated.parentElement.dispatchEvent(new Event('yt-rendererstamper-finished', { bubbles: true }));
+            await new Promise(resolve => setTimeout(resolve, 300));
+            return counts;
+        });
+        assert.equal(await page.locator('#decorated .yt-quick-not-interested').count(), 1);
+        assert.equal(reads.decorated, 0, 'A decorated card must not be inspected again.');
+        assert.ok(reads.bare > 0, 'A card without a shortcut must still be retried.');
+    });
 });
 
 test('native menu replacement and removal reconcile stale shortcut hosts', async () => {

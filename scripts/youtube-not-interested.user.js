@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube - Not Interested Button
 // @namespace    custom-userscripts
-// @version      1.2.7
+// @version      1.2.8
 // @description  Adds a Not interested shortcut beside eligible video menus on English-language YouTube.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -14,7 +14,8 @@
     const CLASS = 'yt-quick-not-interested';
     const QUIET = `${CLASS}-quiet`;
     if (document.getElementById(`${CLASS}-style`)) return;
-    const CARD = 'ytd-rich-item-renderer,yt-lockup-view-model,ytd-compact-video-renderer,ytd-video-renderer';
+    // A feed lockup sits inside a rich item. Treat that pair as one card.
+    const CARD = 'ytd-rich-item-renderer,yt-lockup-view-model:not(ytd-rich-item-renderer *),ytd-compact-video-renderer,ytd-video-renderer';
     const WRAPPER = '.ytLockupMetadataViewModelMenuButton,.yt-lockup-metadata-view-model-wiz__menu-button,.yt-lockup-metadata-view-model__menu-button,ytd-menu-renderer';
     const MENU = [
         '.ytLockupMetadataViewModelMenuButton button',
@@ -302,8 +303,15 @@
     // Native binding completion can occur after navigation, with no added nodes.
     for (const type of ['yt-rendererstamper-finished', 'yt-renderidom-finished']) {
         document.addEventListener(type, event => {
-            if (!running) return;
-            collect(event.target);
+            if (!running || !(event.target instanceof Element)) return;
+            // A container event covers every card below it. Cards that already
+            // have a shortcut refresh on pointer entry and on activation.
+            if (event.target.closest(CARD)) collect(event.target);
+            else if (!event.target.closest('video,#movie_player,ytd-live-chat-frame')) {
+                for (const card of event.target.querySelectorAll(CARD)) {
+                    if (!card.querySelector(`.${CLASS}`)) pending.add(card);
+                }
+            }
             if (pending.size && !flushTimer) flushTimer = setTimeout(flush, 100);
         }, true);
     }
