@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Native Transcript Button + Copy
 // @namespace    custom-userscripts
-// @version      1.3.7
+// @version      1.4.0
 // @description  Adds a Transcript shortcut and a Copy button to YouTube's native transcript panel.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -695,12 +695,6 @@
     return [...new Set(labels.filter(Boolean).map(label => label.toLocaleLowerCase()))].sort();
   }
 
-  function preferredCaptionTrack(tracks, languages) {
-    const matching = tracks.filter(track => languages.includes(clean(runsText(track.name)).toLocaleLowerCase()));
-    if (matching.length === 1) return matching[0];
-    return !languages.length && tracks.length === 1 ? tracks[0] : null;
-  }
-
   function copyContextCurrent(operation) {
     guard(operation);
     if (!usablePanel(operation.panel) || openTranscriptPanel() !== operation.panel) throw new Error('Panel changed');
@@ -710,52 +704,20 @@
         JSON.stringify(selectedLanguages(operation.panel, models)) !== operation.languages) throw new Error('Transcript changed');
   }
 
-  async function fetchCaptionTrack(operation, track) {
-    const url = new URL(track.baseUrl, location.href);
-    if (url.origin !== 'https://www.youtube.com' || url.pathname !== '/api/timedtext' ||
-        url.username || url.password || url.searchParams.get('v') !== operation.videoId) {
-      throw new Error('Unsupported caption URL');
-    }
-    url.searchParams.set('fmt', 'json3');
-    copyContextCurrent(operation);
-    const response = await fetch(url.href, {
-      credentials: 'same-origin', redirect: 'error', referrerPolicy: 'no-referrer',
-      signal: operation.controller.signal
-    });
-    if (!response.ok) throw new Error('Caption request failed');
-    const json = await response.json();
-    copyContextCurrent(operation);
-    if (!Array.isArray(json.events)) throw new Error('Caption data unavailable');
-    return finalize(json.events.map(event => {
-      if (!event || typeof event !== 'object') throw new Error('Invalid caption event');
-      if (!event.segs) return ''; // JSON3 also contains window-definition events.
-      if (!Array.isArray(event.segs) || event.segs.some(segment => typeof segment?.utf8 !== 'string')) {
-        throw new Error('Invalid caption segment');
-      }
-      return event.segs.map(segment => segment.utf8).join('');
-    }));
-  }
-
-  async function getWholeTranscript(operation) {
+  function getWholeTranscript(operation) {
     copyContextCurrent(operation);
     // A search result can be a filtered subset even without pagination.
-    const searching = [...operation.panel.querySelectorAll('input')].some(input => clean(input.value));
+    if ([...operation.panel.querySelectorAll('input')].some(input => clean(input.value))) {
+      throw Object.assign(new Error('Search active'), { feedback: 'Clear the transcript search, then copy again.' });
+    }
     const binding = copyBindings.get(operation.button);
     // Language labels can change before the newly selected data arrives.
     const selectionPending = binding && binding.languages !== operation.languages &&
       binding.identities.length === operation.identities.length &&
       binding.identities.every((identity, index) => identity === operation.identities[index]);
-    const modelText = searching || selectionPending ? '' : transcriptFromPanelModel(operation.models);
-    if (modelText) {
-      copyBindings.set(operation.button, { identities: operation.identities, languages: operation.languages });
-      return modelText;
-    }
-    const response = getPlayerResponse(operation.videoId);
-    const tracks = response?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
-    const track = preferredCaptionTrack(tracks, JSON.parse(operation.languages));
-    if (!track) throw new Error('Selected transcript unavailable');
-    const text = await fetchCaptionTrack(operation, track);
+    const text = selectionPending ? '' : transcriptFromPanelModel(operation.models);
     if (!text) throw new Error('Transcript unavailable');
+    copyBindings.set(operation.button, { identities: operation.identities, languages: operation.languages });
     return text;
   }
 
@@ -788,13 +750,14 @@
     operation.languages = JSON.stringify(selectedLanguages(panel, operation.models));
     copying = operation;
     try {
-      const text = await getWholeTranscript(operation);
+      const text = getWholeTranscript(operation);
       copyContextCurrent(operation);
       await writeClipboard(operation, text);
       copyContextCurrent(operation);
       showFeedback(button, 'ok', 'Transcript copied');
-    } catch {
-      if (operationCurrent(operation)) showFeedback(button, 'error', 'Copy failed. Reopen the transcript and try again.');
+    } catch (error) {
+      if (operationCurrent(operation)) showFeedback(button, 'error',
+        error?.feedback || 'Copy failed. Reopen the transcript and try again.');
     } finally {
       clearTimeout(operation.timeout);
       if (copying === operation) copying = null;
@@ -842,8 +805,12 @@
       observeActionStructure();
       ensureActionButton();
       if (!videoId) return;
-      ensureCopyButton();
-      if (++attempts < 16) actionTimer = setTimeout(tryInstall, 250);
+      const panel = openTranscriptPanel();
+      ensureCopyButton(panel);
+      // Stop once nothing is missing. Structural observation and the open
+      // handlers cover later changes.
+      const settled = document.getElementById(ACTION_ID) && (!panel || panel.querySelector(`#${COPY_ID}`));
+      if (!settled && ++attempts < 16) actionTimer = setTimeout(tryInstall, 250);
     };
     tryInstall();
   }

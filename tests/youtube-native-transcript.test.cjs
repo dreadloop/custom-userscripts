@@ -71,10 +71,8 @@ async function fixture(run, options = {}) {
             window.nativeHandlerCalls = 0;
             window.nativeOpenCalls = 0;
             window.clipboardWrites = [];
-            window.captionRequests = [];
+            window.fetchCalls = 0;
             window.clipboardMode = config.clipboardMode || 'immediate';
-            window.fetchMode = config.fetchMode || 'success';
-            window.captionJSON = config.captionJSON || { events: [{ segs: [{ utf8: 'Fallback caption' }] }] };
             window.observerCreations = 0;
             window.observerScopes = [];
             window.intervalCreations = 0;
@@ -94,16 +92,7 @@ async function fixture(run, options = {}) {
                 if (window.clipboardMode === 'pending') window.confirmClipboard = callback;
                 else callback?.();
             };
-            window.fetch = (url, settings = {}) => {
-                window.captionRequests.push({ url: String(url), credentials: settings.credentials, redirect: settings.redirect });
-                const response = () => ({ ok: true, json: async () => window.captionJSON });
-                if (window.fetchMode === 'pending') return new Promise((resolve, reject) => {
-                    window.resolveFetch = () => resolve(response());
-                    settings.signal?.addEventListener('abort', () => { window.fetchAborted = true; reject(new DOMException('Aborted', 'AbortError')); });
-                });
-                if (window.fetchMode === 'reject') return Promise.reject(new Error('fixture-sensitive-error-details'));
-                return Promise.resolve(response());
-            };
+            window.fetch = () => { window.fetchCalls++; return Promise.reject(new Error('fixture-sensitive-error-details')); };
             window.makeModel = lines => ({ transcriptSegmentListRenderer: {
                 initialSegments: lines.map((text, index) => ({ transcriptSegmentRenderer: {
                     snippet: { runs: [{ text }] }, startMs: String(index * 1000), endMs: String((index + 1) * 1000)
@@ -117,8 +106,7 @@ async function fixture(run, options = {}) {
             if (!config.noRows) document.querySelector('#segments').innerHTML =
                 '<ytd-transcript-segment-renderer><span class="segment-text">Only the visible subset</span></ytd-transcript-segment-renderer>';
             window.ytInitialPlayerResponse = {
-                videoDetails: { videoId: 'fixture-video' },
-                captions: { playerCaptionsTracklistRenderer: { captionTracks: config.tracks || [] } }
+                videoDetails: { videoId: 'fixture-video' }
             };
             if (config.selectedLanguage) document.querySelector('#label-text').textContent = config.selectedLanguage;
             window.showPanel = () => {
@@ -185,6 +173,7 @@ async function fixture(run, options = {}) {
         await run(page, warnings);
         assert.deepEqual(errors, [], 'The transcript controls must not cause uncaught page errors.');
         assert.deepEqual(requests, [], 'All network activity must remain inside the isolated fixture.');
+        assert.equal(await page.evaluate(() => window.fetchCalls), 0, 'The script must not issue requests of its own.');
     } finally {
         await context.close();
     }
@@ -198,10 +187,6 @@ async function open(page, native = false) {
 async function copyAndWait(page) {
     await page.locator(copy).click();
     await page.waitForFunction(() => window.clipboardWrites.length > 0);
-}
-
-function track(language, url = 'https://www.youtube.com/api/timedtext?v=fixture-video') {
-    return { baseUrl: url, name: { simpleText: language }, languageCode: language === 'English' ? 'en' : 'fr', vssId: language === 'English' ? '.en' : '.fr' };
 }
 
 // YouTube's modern transcript stores whole chapter sections in the backing
@@ -240,7 +225,6 @@ test('Copy reads the complete native modern transcript model instead of only vis
         await open(page);
         await copyAndWait(page);
         assert.deepEqual(await page.evaluate(() => window.clipboardWrites), [lines.join('\n')]);
-        assert.deepEqual(await page.evaluate(() => window.captionRequests), []);
     });
 });
 
@@ -291,26 +275,6 @@ test('continuations inside modern timeline items prevent partial copying', async
         await page.waitForFunction(() => /failed/i.test(document.querySelector('#yt-native-transcript-copy')?.getAttribute('aria-label')));
         assert.deepEqual(await page.evaluate(() => window.clipboardWrites), []);
     });
-});
-
-test('replaced modern list contents cancel a pending caption fallback before copying', async () => {
-    await fixture(async page => {
-        await setModernTranscript(page, modernTranscript(['Earlier native model']));
-        await page.evaluate(() => {
-            const search = document.createElement('input');
-            search.value = 'filtered';
-            window.panel.append(search);
-        });
-        await open(page);
-        await page.locator(copy).click();
-        await page.waitForFunction(() => window.captionRequests.length === 1);
-        await page.evaluate(() => {
-            window.panel.data.content.sectionListRenderer.contents = [];
-            window.resolveFetch();
-        });
-        await page.waitForFunction(() => /failed/i.test(document.querySelector('#yt-native-transcript-copy')?.getAttribute('aria-label')));
-        assert.deepEqual(await page.evaluate(() => window.clipboardWrites), []);
-    }, { tracks: [track('English')], fetchMode: 'pending' });
 });
 
 test('modern pagination and unsupported speech cannot report partial copy success', async () => {
@@ -525,10 +489,9 @@ test('model copy preserves short, repeated, timestamp-looking, and Unicode speec
         await open(page);
         await copyAndWait(page);
         assert.deepEqual(await page.evaluate(() => window.clipboardWrites), [lines.join('\n')]);
-        assert.deepEqual(await page.evaluate(() => window.captionRequests), []);
         await page.waitForFunction(() => /copied/i.test(document.querySelector('#yt-native-transcript-copy')?.getAttribute('aria-label')));
         assert.equal(await page.locator('[role="status"]').count() > 0, true);
-    }, { lines, tracks: [track('English')] });
+    }, { lines });
 });
 
 test('a complete one-word model remains a valid transcript even without rendered rows', async () => {
@@ -536,7 +499,6 @@ test('a complete one-word model remains a valid transcript even without rendered
         await open(page);
         await copyAndWait(page);
         assert.deepEqual(await page.evaluate(() => window.clipboardWrites), ['Hi']);
-        assert.deepEqual(await page.evaluate(() => window.captionRequests), []);
     }, { lines: ['Hi'], noRows: true });
 });
 
@@ -566,52 +528,22 @@ test('copy waits for GM clipboard completion and repeated clicks do not overlap'
     }, { clipboardMode: 'pending' });
 });
 
-test('caption fallback fetches only the exactly selected native language with safe request options', async () => {
+test('a panel without a readable model fails instead of copying its visible rows', async () => {
     await fixture(async page => {
-        await open(page);
-        await copyAndWait(page);
-        assert.deepEqual(await page.evaluate(() => window.clipboardWrites), ['Bonjour']);
-        const requests = await page.evaluate(() => window.captionRequests);
-        assert.equal(requests.length, 1);
-        assert.equal(new URL(requests[0].url).searchParams.get('lang'), 'fr');
-        assert.equal(new URL(requests[0].url).searchParams.get('fmt'), 'json3');
-        assert.equal(requests[0].credentials, 'same-origin');
-        assert.equal(requests[0].redirect, 'error');
-    }, { noModel: true, selectedLanguage: 'French', tracks: [track('English'), track('French', 'https://www.youtube.com/api/timedtext?v=fixture-video&lang=fr')], captionJSON: { events: [{ segs: [{ utf8: 'Bonjour' }] }] } });
-});
-
-test('ambiguous caption language and incomplete DOM rows cannot silently copy partial or different text', async () => {
-    for (const tracks of [[], [track('French'), track('German')]]) await fixture(async page => {
         await open(page);
         await page.locator(copy).click();
         await page.waitForFunction(() => /failed|unavailable/i.test(document.querySelector('#yt-native-transcript-copy')?.getAttribute('aria-label')));
         assert.deepEqual(await page.evaluate(() => window.clipboardWrites), []);
-        assert.deepEqual(await page.evaluate(() => window.captionRequests), []);
-    }, { noModel: true, selectedLanguage: 'English', tracks });
+    }, { noModel: true });
 });
 
-test('caption URL validation blocks external origins, wrong videos, and unexpected endpoints', async () => {
-    for (const url of [
-        'https://example.invalid/api/timedtext?v=fixture-video',
-        'http://www.youtube.com/api/timedtext?v=fixture-video',
-        'https://www.youtube.com/api/timedtext?v=other-video',
-        'https://www.youtube.com/youtubei/v1/get_transcript?v=fixture-video'
-    ]) await fixture(async page => {
-        await open(page);
-        await page.locator(copy).click();
-        await page.waitForFunction(() => /failed|unavailable/i.test(document.querySelector('#yt-native-transcript-copy')?.getAttribute('aria-label')));
-        assert.deepEqual(await page.evaluate(() => window.clipboardWrites), []);
-        assert.deepEqual(await page.evaluate(() => window.captionRequests), []);
-    }, { noModel: true, tracks: [track('English', url)] });
-});
-
-test('model continuation prevents partial success and uses the complete selected caption instead', async () => {
+test('a paginated legacy model fails instead of copying its first page', async () => {
     await fixture(async page => {
         await open(page);
-        await copyAndWait(page);
-        assert.deepEqual(await page.evaluate(() => window.clipboardWrites), ['Complete fallback']);
-        assert.equal(await page.evaluate(() => window.captionRequests.length), 1);
-    }, { continuation: true, tracks: [track('English')], captionJSON: { events: [{ segs: [{ utf8: 'Complete fallback' }] }] } });
+        await page.locator(copy).click();
+        await page.waitForFunction(() => /failed/i.test(document.querySelector('#yt-native-transcript-copy')?.getAttribute('aria-label')));
+        assert.deepEqual(await page.evaluate(() => window.clipboardWrites), []);
+    }, { continuation: true });
 });
 
 test('unknown model entries reject partial text while chapter headings do not become speech', async () => {
@@ -628,11 +560,10 @@ test('unknown model entries reject partial text while chapter headings do not be
     }, malformedModel ? { malformedModel } : { chapterModel: true });
 });
 
-test('navigation and pagehide abort caption fetches before stale clipboard writes', async () => {
+test('navigation and pagehide cancel a pending copy and disable its retained control', async () => {
     for (const pageHide of [false, true]) await fixture(async page => {
         await open(page);
-        await page.locator(copy).click();
-        await page.waitForFunction(() => window.captionRequests.length > 0);
+        await copyAndWait(page);
         await page.evaluate(hide => {
             window.staleCopy = document.querySelector('#yt-native-transcript-copy');
             if (hide) window.dispatchEvent(new PageTransitionEvent('pagehide'));
@@ -641,15 +572,15 @@ test('navigation and pagehide abort caption fetches before stale clipboard write
                 history.replaceState(null, '', '/watch?v=next-video');
                 document.querySelector('ytd-watch-flexy').setAttribute('video-id', 'next-video');
             }
-            window.resolveFetch();
+            window.confirmClipboard();
             window.staleCopy.click();
         }, pageHide);
         await page.waitForTimeout(40);
-        assert.equal(await page.evaluate(() => window.fetchAborted), true);
-        assert.deepEqual(await page.evaluate(() => window.clipboardWrites), []);
+        assert.equal(await page.evaluate(() => window.clipboardWrites.length), 1);
+        assert.doesNotMatch(await page.evaluate(() => window.staleCopy.getAttribute('aria-label')), /copied/i);
         assert.equal(await page.locator(action).count(), 0);
         assert.equal(await page.locator(copy).count(), 0);
-    }, { noModel: true, tracks: [track('English')], fetchMode: 'pending' });
+    }, { clipboardMode: 'pending' });
 });
 
 test('hidden or stale native panels cannot be copied by retained controls', async () => {
@@ -663,7 +594,6 @@ test('hidden or stale native panels cannot be copied by retained controls', asyn
         });
         await page.waitForTimeout(40);
         assert.deepEqual(await page.evaluate(() => window.clipboardWrites), []);
-        assert.deepEqual(await page.evaluate(() => window.captionRequests), []);
     });
 });
 
@@ -688,14 +618,14 @@ test('pending opening resists repeated clicks and navigation removes retained ac
     }, { openFailure: true });
 });
 
-test('clipboard and fetch rejection show useful feedback without logging sensitive exception details', async () => {
-    for (const clipboardMode of ['throw', 'immediate']) await fixture(async (page, warnings) => {
+test('clipboard rejection shows useful feedback without logging sensitive exception details', async () => {
+    await fixture(async (page, warnings) => {
         await open(page);
         await page.locator(copy).click();
         await page.waitForFunction(() => /failed|unavailable/i.test(document.querySelector('#yt-native-transcript-copy')?.getAttribute('aria-label')));
         assert.ok(warnings.every(message => !message.includes('fixture-sensitive-error-details')));
         assert.equal(await page.locator(copy).getAttribute('aria-busy'), 'false');
-    }, clipboardMode === 'throw' ? { clipboardMode } : { noModel: true, tracks: [track('English')], fetchMode: 'reject' });
+    }, { clipboardMode: 'throw' });
 });
 
 test('keyboard controls work while settled observation avoids native menu descendants', async () => {
@@ -742,18 +672,16 @@ test('a changed language cannot reuse the previous language model while new data
     });
 });
 
-test('caption fetch completion cannot copy after the selected language changes', async () => {
+test('a clipboard confirmation cannot report success after the selected language changes', async () => {
     await fixture(async page => {
         await open(page);
-        await page.locator(copy).click();
-        await page.waitForFunction(() => window.captionRequests.length > 0);
+        await copyAndWait(page);
         await page.evaluate(() => {
             document.querySelector('#language-selection').textContent = 'French';
-            window.resolveFetch();
+            window.confirmClipboard();
         });
         await page.waitForFunction(() => /failed/i.test(document.querySelector('#yt-native-transcript-copy')?.getAttribute('aria-label')));
-        assert.deepEqual(await page.evaluate(() => window.clipboardWrites), []);
-    }, { noModel: true, tracks: [track('English')], fetchMode: 'pending' });
+    }, { clipboardMode: 'pending' });
 });
 
 test('a search-filtered model cannot report its subset as the whole transcript', async () => {
@@ -766,6 +694,7 @@ test('a search-filtered model cannot report its subset as the whole transcript',
         });
         await page.locator(copy).click();
         await page.waitForFunction(() => /failed/i.test(document.querySelector('#yt-native-transcript-copy')?.getAttribute('aria-label')));
+        assert.match(await page.locator(copy).getAttribute('title'), /clear the transcript search/i);
         assert.deepEqual(await page.evaluate(() => window.clipboardWrites), []);
     });
 });
@@ -803,29 +732,15 @@ test('navigation ignores old panel data until the new video list replaces it', a
     });
 });
 
-test('a stalled caption request is aborted and returns useful failure feedback', async () => {
+test('a stalled clipboard write is abandoned and returns useful failure feedback', async () => {
     await fixture(async page => {
         await page.clock.install();
         await open(page);
-        await page.locator(copy).click();
-        await page.waitForFunction(() => window.captionRequests.length > 0);
+        await copyAndWait(page);
         await page.clock.fastForward(15001);
         await page.waitForFunction(() => /failed/i.test(document.querySelector('#yt-native-transcript-copy')?.getAttribute('aria-label')));
-        assert.equal(await page.evaluate(() => window.fetchAborted), true);
-        assert.deepEqual(await page.evaluate(() => window.clipboardWrites), []);
         assert.equal(await page.locator(copy).getAttribute('aria-busy'), 'false');
-    }, { noModel: true, tracks: [track('English')], fetchMode: 'pending' });
-});
-
-test('a malformed caption segment cannot silently produce a partial transcript', async () => {
-    await fixture(async page => {
-        await open(page);
-        await page.locator(copy).click();
-        await page.waitForFunction(() => /failed/i.test(document.querySelector('#yt-native-transcript-copy')?.getAttribute('aria-label')));
-        assert.deepEqual(await page.evaluate(() => window.clipboardWrites), []);
-    }, { noModel: true, tracks: [track('English')], captionJSON: { events: [
-        { segs: [{ utf8: 'Only the first part' }] }, { segs: [{ unsupportedText: 'Missing second part' }] }
-    ] } });
+    }, { clipboardMode: 'pending' });
 });
 
 test('native Share command discovery works when the interface label is localized', async () => {
@@ -852,7 +767,6 @@ test('page scripts cannot invoke the privileged clipboard operation with synthet
         await page.evaluate(() => document.querySelector('#yt-native-transcript-copy').click());
         await page.waitForTimeout(30);
         assert.deepEqual(await page.evaluate(() => window.clipboardWrites), []);
-        assert.deepEqual(await page.evaluate(() => window.captionRequests), []);
         await copyAndWait(page);
         assert.equal(await page.evaluate(() => window.clipboardWrites.length), 1);
     });
