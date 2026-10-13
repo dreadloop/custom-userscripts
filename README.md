@@ -8,6 +8,7 @@ Personal Tampermonkey scripts, maintained as independently installable `.user.js
 - [YouTube Not interested button](scripts/youtube-not-interested.user.js): adds a shortcut beside eligible video menus that invokes YouTube's native Not interested action (English interface).
 - [YouTube Inline PiP Button](scripts/youtube-inline-pip.user.js): toggles the current player's picture-in-picture mode beside its settings button.
 - [YouTube Native Transcript Button + Copy](scripts/youtube-native-transcript.user.js): adds a Transcript shortcut between Like/Dislike and Share and a Copy button beside the native transcript panel's Close button.
+- [YouTube Scroll Preview Guard](scripts/youtube-scroll-preview-guard.user.js): keeps thumbnails still after scrolling until you move the pointer.
 
 For video speed hotkeys, use unmodified keys outside editable fields. Speed is bounded between 0.25x and 16x. The script prefers a fullscreen or focused player, then a visible playing video, then the largest visible video. The indicator uses the classic YouTube popup appearance and disappears after 500 milliseconds.
 
@@ -18,6 +19,10 @@ The PiP button runs on desktop YouTube (`www.youtube.com`) when the browser's st
 The transcript shortcut opens YouTube's native transcript through its description control. Copy writes plain text without timestamps to the clipboard, preserving repeated lines. It uses the loaded transcript data or the selected caption track. It reports failure if the complete transcript or selected language cannot be identified, rather than copying only visible rows or switching languages. Searching the panel uses the full caption track when available.
 
 The transcript script reads YouTube's page data through `unsafeWindow` and writes the clipboard through `GM_setClipboard`. It does not read the clipboard or store transcripts. Caption fallback requests run only after Copy is pressed, stay on `www.youtube.com/api/timedtext`, use existing YouTube cookies, and reject redirects. Navigating cancels pending work before a clipboard write is issued; a write already submitted to the browser or Tampermonkey cannot be recalled.
+
+The scroll preview guard blocks pending thumbnail previews and closes ongoing previews when scrolling starts. Previews stay blocked after scrolling stops until the pointer moves. Movement during scrolling does not re-enable them; scrolling must have been quiet for 150 milliseconds before another movement can start the normal hover delay. Clicks, wheel events, keyboard events, and hover controls keep their native handlers. The script also handles YouTube navigation and new cards without polling or per-card listeners.
+
+The guard runs early on desktop YouTube and intercepts its native `yt-open-video-preview-action` through the `yt-action` event. It leaves the inline playback setting unchanged. Cards can use an animated image instead, including watch-page recommendations. The script hides both legacy and modern image-preview overlays while blocked, without preventing YouTube from loading their images. YouTube can change these internal events and card layouts, so check both inline playback and watch-page recommendations after site changes.
 
 ## Layout
 
