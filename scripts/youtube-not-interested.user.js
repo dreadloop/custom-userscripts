@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube - Not Interested Button
 // @namespace    custom-userscripts
-// @version      1.2.8
+// @version      1.2.9
 // @description  Adds a Not interested shortcut beside eligible video menus on English-language YouTube.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -181,14 +181,20 @@
             const openers = new Set([menu, menu.closest('button-view-model,yt-button-view-model'),
                 menu.closest('ytd-menu-renderer')].filter(Boolean));
             if (!openers.has(sheet.positionTarget)) return false;
-            const rows = Array.from(popup.querySelectorAll('yt-list-item-view-model'))
-                .filter(row => row.closest('yt-list-view-model') === popup);
+            // Livestream sheets retain an empty download holder. Count that
+            // model's row too, but not any ordinary row rendered inside it.
+            const rows = Array.from(popup.querySelectorAll('yt-list-item-view-model,yt-download-list-item-view-model'))
+                .filter(row => row.closest('yt-list-view-model') === popup &&
+                    (row.matches('yt-download-list-item-view-model') || !row.closest('yt-download-list-item-view-model')));
             const index = rows.indexOf(item.closest('yt-list-item-view-model'));
             for (const model of models(sheet)) {
                 try {
                     if (modelDisabled(model)) return false;
                     const entries = model?.content?.listViewModel?.listItems;
                     if (!Array.isArray(entries) || entries.length !== rows.length || index < 0) continue;
+                    if (!rows.every((row, position) => entries[position]?.[
+                        row.matches('yt-download-list-item-view-model') ? 'downloadListItemViewModel' : 'listItemViewModel'
+                    ])) return false;
                     const entry = entries[index]?.listItemViewModel;
                     if (modelDisabled(entry)) return false;
                     const value = feedbackToken(entry);

@@ -65,7 +65,7 @@ async function fixture(run, options = {}) {
                 const popup = document.createElement('yt-list-view-model');
                 popup.setAttribute('role', 'menu');
                 const rows = settings.rows || [{ label: 'Not interested', token: settings.token ?? config.token }];
-                const listItems = rows.map(row => ({ listItemViewModel: {
+                const listItems = rows.map(row => ({ [row.download ? 'downloadListItemViewModel' : 'listItemViewModel']: {
                     ...window.entry('modern', row.token, row.label), ...(row.disabledModel || {})
                 } }));
                 if (settings.reverseModels) listItems.reverse();
@@ -74,7 +74,13 @@ async function fixture(run, options = {}) {
                 sheet.componentProps = { data: () => hydrated ? sheetModel : undefined };
                 if (settings.hydrateDelay) setTimeout(() => { hydrated = true; }, settings.hydrateDelay);
                 for (const row of rows) {
-                    const holder = document.createElement('yt-list-item-view-model');
+                    const holder = document.createElement(row.download ? 'yt-download-list-item-view-model' : 'yt-list-item-view-model');
+                    if (row.download) {
+                        // Livestreams retain an empty download holder in the sheet.
+                        if (row.renderDownload) holder.innerHTML = '<yt-list-item-view-model><span>Download</span></yt-list-item-view-model>';
+                        popup.append(holder);
+                        continue;
+                    }
                     holder.isWebComponentWrapper = true;
                     holder.data = Symbol('fixture item sentinel');
                     holder.rawProps = {};
@@ -337,6 +343,34 @@ test('sheet-root models own modern actions even when leaf data is a Symbol senti
             assert.equal(result.actions, 1, JSON.stringify(settings));
             assert.equal(result.popups, 0);
         }, { variant: 'modern' });
+    }
+});
+
+test('livestream sheets preserve action ownership across empty and nested download rows', async () => {
+    for (const renderDownload of [false, true]) {
+        for (const settings of [
+            { token: 'fixture-token-a' }, { token: 'fixture-token-b' },
+            { token: 'fixture-token-a', reverseModels: true }
+        ]) {
+            await fixture(async page => {
+                await page.clock.install();
+                await page.evaluate(settings => {
+                    window.popupOptions = { sheet: true, reverseModels: settings.reverseModels, rows: [
+                        { label: 'Share', token: 'fixture-share' },
+                        { download: true, renderDownload: settings.renderDownload },
+                        { label: 'Not interested', token: settings.token }
+                    ] };
+                }, { renderDownload, ...settings });
+                await clickShortcut(page);
+                await page.clock.runFor(150);
+                const result = await state(page);
+                assert.equal(result.opens, 1);
+                const owned = settings.token === 'fixture-token-a' && !settings.reverseModels;
+                assert.equal(result.actions, owned ? 1 : 0);
+                assert.equal(result.popups, owned ? 0 : 1);
+                assert.equal(result.quiet, false, 'A readable livestream sheet must settle without the fallback timeout.');
+            }, { variant: 'modern' });
+        }
     }
 });
 
