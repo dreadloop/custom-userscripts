@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Inline PiP Button
 // @namespace    custom-userscripts
-// @version      1.3.2
+// @version      1.4.0
 // @description  Adds a picture-in-picture toggle beside the YouTube player's settings button.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -19,7 +19,9 @@
         typeof document.exitPictureInPicture !== 'function') return;
     document[KEY] = true;
 
-    const PARTS = '#movie_player,video,.ytp-settings-button,.ytp-pip-button,.ytp-right-controls';
+    const PARTS = '#movie_player,video,.ytp-settings-button,.ytp-right-controls';
+    // The path of YouTube's own PiP icon, whose native button stays hidden in Chromium.
+    const ICON = 'M1 6a2 2 0 012-2h18a2 2 0 012 2v12a2 2 0 01-2 2H3a2 2 0 01-2-2V6Zm2 0v12h18V6H3Zm16 6h-6v4h6v-4Z';
     const EVENTS = ['loadedmetadata', 'loadeddata', 'emptied', 'error',
         'enterpictureinpicture', 'leavepictureinpicture'];
     let running = false;
@@ -27,9 +29,7 @@
     let player = null;
     let video = null;
     let button = null;
-    let nativeIcon = null;
     let operation = null;
-    let iconSerial = 0;
 
     function schedule() {
         if (!running || queued) return;
@@ -55,38 +55,18 @@
             button.remove();
         }
         button = null;
-        nativeIcon = null;
     }
 
-    function cloneIcon(source) {
-        const clone = source.cloneNode(true);
-        const elements = [clone, ...clone.querySelectorAll('*')];
-        const ids = new Map();
-        const prefix = `${ID}-icon-${++iconSerial}`;
-        for (const element of elements) {
-            for (const attribute of Array.from(element.attributes)) {
-                if (attribute.name.toLowerCase().startsWith('on')) element.removeAttributeNode(attribute);
-            }
-            if (element.id) {
-                const replacement = `${prefix}-${ids.size}`;
-                ids.set(element.id, replacement);
-                element.id = replacement;
-            }
-        }
-        // Native SVGs can use <use> or local paint references. Keep those
-        // references inside the copied icon rather than duplicating page IDs.
-        for (const element of elements) {
-            for (const attribute of Array.from(element.attributes)) {
-                let value = attribute.value;
-                if (value.startsWith('#') && ids.has(value.slice(1))) value = `#${ids.get(value.slice(1))}`;
-                value = value.replace(/url\(#([^)]*)\)/g, (match, id) =>
-                    ids.has(id) ? `url(#${ids.get(id)})` : match);
-                if (value !== attribute.value) attribute.value = value;
-            }
-        }
-        clone.setAttribute('aria-hidden', 'true');
-        clone.setAttribute('focusable', 'false');
-        return clone;
+    function makeIcon() {
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        const path = document.createElementNS(ns, 'path');
+        const attributes = { fill: 'currentColor', height: '24', viewBox: '0 0 24 24', width: '24',
+            'aria-hidden': 'true', focusable: 'false' };
+        for (const [name, value] of Object.entries(attributes)) svg.setAttribute(name, value);
+        path.setAttribute('d', ICON);
+        svg.append(path);
+        return svg;
     }
 
     function update() {
@@ -110,19 +90,15 @@
         if (!player) return;
         observeVideo(player.querySelector('video.html5-main-video') || player.querySelector('video'));
         const settings = player.querySelector('.ytp-settings-button');
-        const icon = player.querySelector('.ytp-pip-button svg');
-        if (!settings || !icon || !video) { removeButton(); return; }
-        if (!button?.isConnected || nativeIcon !== icon) {
+        if (!settings || !video) { removeButton(); return; }
+        if (!button?.isConnected) {
             removeButton();
             button = document.createElement('button');
             button.id = ID;
             button.type = 'button';
             button.className = 'ytp-button';
-            // Copy only the icon. Native button state and handlers belong to
-            // YouTube; this control has its own keyboard and accessibility state.
-            button.append(cloneIcon(icon));
+            button.append(makeIcon());
             button.addEventListener('click', toggle);
-            nativeIcon = icon;
         }
         if (settings.previousElementSibling !== button) settings.before(button);
         update();
@@ -171,8 +147,7 @@
         for (const record of records) {
             if (record.type === 'attributes') {
                 if (record.target === video) { schedule(); return; }
-            } else if ((record.target instanceof Element && record.target.closest('.ytp-pip-button')) ||
-                Array.from(record.addedNodes).some(relevant) || Array.from(record.removedNodes).some(relevant)) {
+            } else if (Array.from(record.addedNodes).some(relevant) || Array.from(record.removedNodes).some(relevant)) {
                 schedule();
                 return;
             }

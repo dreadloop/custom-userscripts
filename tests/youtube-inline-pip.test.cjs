@@ -142,26 +142,20 @@ test('unsupported PiP APIs create neither a control nor an observer', async () =
     }
 });
 
-test('the new control preserves native styling without hidden state, handlers, or conflicting SVG IDs', async () => {
+test('the new control shows the native PiP icon with its own state and no native handlers', async () => {
     await fixture(async page => {
         await enabled(page);
         const snapshot = await page.evaluate(() => {
             const button = document.querySelector('#custom-inline-pip');
-            const native = document.querySelector('.ytp-pip-button');
-            const elements = [button, ...button.querySelectorAll('*')];
-            const ids = [...button.querySelectorAll('[id]')].map(node => node.id);
+            const svg = button.querySelector('svg');
             return {
                 type: button.type, hidden: button.hidden, tabindex: button.tabIndex,
                 disabled: button.disabled, label: button.getAttribute('aria-label'),
                 pressed: button.getAttribute('aria-pressed'), title: button.getAttribute('title'),
                 nativeClass: button.classList.contains('ytp-pip-button'), baseClass: button.classList.contains('ytp-button'),
-                handlers: elements.flatMap(node => [...node.attributes].filter(attr => /^on/i.test(attr.name)).map(attr => attr.name)),
-                ids, nativeIDs: [...native.querySelectorAll('[id]')].map(node => node.id),
-                references: elements.flatMap(node => [...node.attributes].flatMap(attr => {
-                    const fragments = [...attr.value.matchAll(/url\(#([^)]*)\)/g)].map(match => match[1]);
-                    if (['href', 'xlink:href'].includes(attr.name) && attr.value.startsWith('#')) fragments.push(attr.value.slice(1));
-                    return fragments;
-                })),
+                viewBox: svg.getAttribute('viewBox'), fill: svg.getAttribute('fill'),
+                iconHidden: svg.getAttribute('aria-hidden'), paths: svg.querySelectorAll('path').length,
+                iconWidth: svg.getBoundingClientRect().width,
                 beforeSettings: button.nextElementSibling?.classList.contains('ytp-settings-button')
             };
         });
@@ -175,14 +169,29 @@ test('the new control preserves native styling without hidden state, handlers, o
         assert.equal(snapshot.nativeClass, false);
         assert.equal(snapshot.baseClass, true);
         assert.equal(snapshot.beforeSettings, true);
-        assert.deepEqual(snapshot.handlers, []);
-        assert.ok(snapshot.ids.length > 0);
-        assert.ok(snapshot.ids.every(id => !snapshot.nativeIDs.includes(id)));
-        assert.ok(snapshot.references.every(id => snapshot.ids.includes(id)));
+        assert.equal(snapshot.viewBox, '0 0 24 24');
+        assert.equal(snapshot.fill, 'currentColor');
+        assert.equal(snapshot.iconHidden, 'true');
+        assert.equal(snapshot.paths, 1);
+        assert.equal(snapshot.iconWidth, 24);
         await click(page);
         assert.equal(await page.evaluate(() => window.nativeHandlerCalls), 0);
         assert.equal(await page.evaluate(() => window.requestWasSynchronous), true);
     });
+});
+
+test('the control does not depend on YouTube providing a native PiP button', async () => {
+    await fixture(async page => {
+        assert.equal(await page.locator(control).count(), 0);
+        await page.evaluate(() => {
+            const controls = window.makeControls();
+            controls.querySelector('.ytp-pip-button').remove();
+            document.querySelector('#movie_player').append(controls);
+        });
+        await enabled(page);
+        await click(page);
+        assert.deepEqual(await page.evaluate(() => window.requests), ['main-video']);
+    }, { noControls: true });
 });
 
 test('one observer discovers late players and late native controls', async () => {

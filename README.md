@@ -14,7 +14,7 @@ For video speed hotkeys, use unmodified keys outside editable fields. Speed is b
 
 The Not interested shortcut appears only when the native menu exposes a recognizable English action. It checks that the opened action belongs to the selected video before invoking it. If the shortcut is missing or unavailable, use the video's native menu.
 
-The PiP button runs on desktop YouTube (`www.youtube.com`) when the browser's standard Picture-in-Picture API is available. It preserves YouTube's icon and control styling. Entry is disabled until the video is ready or while the video blocks PiP; an active session can still be exited. Keyboard activation uses Enter or Space. Navigating within YouTube does not automatically close a PiP session.
+The PiP button runs on desktop YouTube (`www.youtube.com`) when the browser's standard Picture-in-Picture API is available. It draws YouTube's own PiP icon and uses the player's control styling. Entry is disabled until the video is ready or while the video blocks PiP; an active session can still be exited. Keyboard activation uses Enter or Space. Navigating within YouTube does not automatically close a PiP session.
 
 The transcript shortcut opens YouTube's native transcript through its description control. Copy writes plain text without timestamps to the clipboard, preserving repeated lines. It uses the loaded transcript data or the selected caption track. It reports failure if the complete transcript or selected language cannot be identified, rather than copying only visible rows or switching languages. Searching the panel uses the full caption track when available.
 
