@@ -24,5 +24,6 @@
 ## Git and privacy
 
 - Commit, push, publish, and change installed Tampermonkey scripts only when the user authorizes the action.
+- Tampermonkey runs `scripts/` directly through local stubs, so a saved edit takes effect in the browser on the next page reload. Leave a script in a working state whenever you stop.
 - Before a requested commit, review the diff and stage only the intended files. Before a transfer, inspect the exact outgoing contents and metadata, including reachable history and commit identities.
 - Exclude secrets, personal identifiers, private URLs, local identifying paths, and browser or manager state. Report sensitive findings by category and location without repeating their values. A private destination does not waive this review.

@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "stubs": "node tools/make-stubs.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.62.0"
+  }
+}

@@ -27,12 +27,15 @@ The guard runs early on desktop YouTube and intercepts its native `yt-open-video
 ## Layout
 
 - `scripts/`: one file per script, with a descriptive filename and its complete userscript header.
+- `tests/`: one Playwright test file per script.
+- `tools/make-stubs.cjs`: writes the Tampermonkey stubs described under Installation.
+- `package.json`: the `test` and `stubs` commands, and Playwright, the only development dependency.
 - `AGENTS.md`: guidance for agent-assisted maintenance.
-- `work/`: ignored scratch files, temporary exports, and local review reports.
+- `work/`: ignored scratch files, temporary exports, local review reports, and the generated stubs in `work/stubs/`.
 
 Drop custom scripts into `scripts/`. Preserve their current contents and metadata when importing them; review and remediation are separate work. Keep attribution and license notices for adapted scripts.
 
-Add per-script folders or tests when a script needs supporting files. No build step is required for standalone scripts.
+Add a per-script folder when a script needs supporting files. The scripts need no build step.
 
 ## Metadata
 
@@ -42,29 +45,52 @@ Use independent three-part versions and explicit `@run-at document-idle` unless 
 
 Add optional metadata only when needed. Avoid identity-bearing values and unnecessary external URLs. Preserve attribution for adapted scripts and resolve identifying attribution before sharing.
 
+## Installation
+
+Tampermonkey runs each script from this checkout through a stub. A stub is the script's header plus one `@require` line that points at the file in `scripts/`:
+
+```js
+// @require      file:///path/to/custom%20userscripts/scripts/youtube-inline-pip.user.js
+```
+
+Set it up once:
+
+1. In Brave's extension settings for Tampermonkey, turn on "Allow access to file URLs".
+2. Run `npm run stubs`. It writes one stub per script into `work/stubs/`. Stubs hold your local path, so they stay out of Git.
+3. For each stub, create a new script in Tampermonkey's dashboard, replace the editor contents with the stub, and save. If a full copy of the script is already installed, replace its contents with the stub so you keep one installed copy.
+
+To install a script without the checkout, paste the complete `.user.js` file instead of a stub.
+
 ## Maintenance
 
-Edit the repository files, then install the reviewed version into Tampermonkey. If you make a quick fix in Tampermonkey, copy it back here before further work.
+Edit the file in `scripts/` and reload the target page. Tampermonkey reads the file again on each page load. If a change does not appear, set Externals > Update Interval to Always in Tampermonkey's settings.
+
+Tampermonkey takes `@match`, `@run-at`, `@noframes`, and `@grant` from the stub and ignores the header inside the required file. After you change one of those fields or add a script, run `npm run stubs` and paste the new stub over the installed one. A version bump alone needs no new stub. The dashboard shows the stub's version until you replace it.
 
 For each change, inspect the diff, run relevant checks, and verify affected behavior in Tampermonkey. Update that script's `@version` for an accepted change to its behavior or metadata. Each script has its own version.
 
-To install a script, create a new script in Tampermonkey's dashboard, replace the editor contents with the complete `.user.js` file, and save. To update an installed script, replace its existing editor contents and save. Reload the target page, confirm the intended script is enabled, and test it.
-
-Update through the existing editor even when a script's name or namespace changes, so you retain one installed copy.
-
 ## Checks
 
-Browser regression tests require Node.js and Playwright with its Chromium browser. With Playwright available to Node, run:
+Browser regression tests need Node.js. Install Playwright and its headless Chromium once:
 
 ```sh
-node --test tests/*.test.cjs
+npm install
+npx playwright install --only-shell chromium
 ```
+
+Then run every test file:
+
+```sh
+npm test
+```
+
+Run the second install command again after a Playwright upgrade, because each version needs its own browser build.
 
 Tests use disposable browser profiles and block page network requests. They check DOM behavior and browser APIs; live Tampermonkey and website checks remain separate.
 
 ## Remote and sharing
 
-Once a private remote is connected, its `main` branch is the accepted source of truth. The local checkout is the working copy; Tampermonkey holds the installed copy. Changes reach the remote only after review, commit, and push.
+The remote's `main` branch is the accepted source of truth. The local checkout is the working copy, and Tampermonkey runs it through the stubs. Changes reach the remote only after review, commit, and push.
 
 Keep credentials, personal identifiers, private URLs, browser state, and manager exports out of the repository. Before any upload, review all outgoing contents and Git metadata, including history. Ignoring a file does not remove it from existing history.
 
