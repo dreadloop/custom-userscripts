@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         YouTube - Not Interested Button
+// @name         YouTube Not Interested Button
 // @namespace    custom-userscripts
-// @version      1.2.9
+// @version      1.2.10
 // @description  Adds a Not interested shortcut beside eligible video menus on English-language YouTube.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
