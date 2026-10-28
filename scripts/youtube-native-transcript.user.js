@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Native Transcript Button + Copy
 // @namespace    custom-userscripts
-// @version      1.4.0
+// @version      1.4.1
 // @description  Adds a Transcript shortcut and a Copy button to YouTube's native transcript panel.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -48,14 +48,18 @@
     const clean = value => String(value ?? '').replace(/\u200b/g, '').replace(/\s+/g, ' ').trim();
     const currentVideoId = () => location.pathname === '/watch'
         ? new URLSearchParams(location.search).get('v') || '' : '';
-    const isVisible = element => !!element?.isConnected && !element.hidden &&
-        getComputedStyle(element).display !== 'none' &&
-        getComputedStyle(element).visibility !== 'hidden' && element.getClientRects().length > 0;
+    function isVisible(element) {
+        if (!element?.isConnected || element.hidden) return false;
+        const style = getComputedStyle(element);
+        return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
+    }
 
     // Page-owned data and methods live outside Tampermonkey's isolated world.
     function pageNode(element) {
         if (!element || element.wrappedJSObject) return element?.wrappedJSObject || element;
-        if (uw !== window && element.localName) {
+        // Matching by index scans every element with the same tag, which grows
+        // with comments and transcript rows. Skip it when the worlds share nodes.
+        if (uw !== window && uw.document !== document && element.localName) {
             const index = [...document.getElementsByTagName(element.localName)].indexOf(element);
             return uw.document.getElementsByTagName(element.localName)[index] || element;
         }
@@ -67,8 +71,7 @@
     }
 
     function allPanelModels(panel) {
-        const index = [...document.querySelectorAll('ytd-engagement-panel-section-list-renderer')].indexOf(panel);
-        const native = pageNode(uw.document.querySelectorAll('ytd-engagement-panel-section-list-renderer')[index]);
+        const native = pageNode(panel);
         if (!native) return [];
         const renderers = [...native.querySelectorAll('ytd-transcript-renderer, ' +
             'ytd-transcript-search-panel-renderer, ytd-transcript-segment-list-renderer, ' +
@@ -86,20 +89,25 @@
         return list?.initialSegments || list?.contents || list || model;
     }
 
-    function panelModels(panel) {
-        return allPanelModels(panel).filter(model => !staleModels.has(model) ||
-            staleModels.get(model) !== modelIdentity(model));
-    }
+    const currentModel = model => !staleModels.has(model) || staleModels.get(model) !== modelIdentity(model);
+    const panelModels = panel => allPanelModels(panel).filter(currentModel);
 
     function getPlayerResponse(videoId) {
-        const candidates = [];
-        try { candidates.push(pageElement('#movie_player')?.getPlayerResponse?.()); } catch {}
-        try { candidates.push(uw.ytInitialPlayerResponse); } catch {}
-        try {
-            const raw = uw.ytplayer?.config?.args?.player_response;
-            candidates.push(typeof raw === 'string' ? JSON.parse(raw) : raw);
-        } catch {}
-        return candidates.find(value => value?.videoDetails?.videoId === videoId) || null;
+        const sources = [
+            () => pageElement('#movie_player')?.getPlayerResponse?.(),
+            () => uw.ytInitialPlayerResponse,
+            () => {
+                const raw = uw.ytplayer?.config?.args?.player_response;
+                return typeof raw === 'string' ? JSON.parse(raw) : raw;
+            }
+        ];
+        for (const source of sources) {
+            try {
+                const value = source();
+                if (value?.videoDetails?.videoId === videoId) return value;
+            } catch {}
+        }
+        return null;
     }
 
     function pageMatches(videoId = currentVideoId()) {
@@ -434,9 +442,10 @@
 
     function usablePanel(panel) {
         const body = panel?.querySelector('ytd-transcript-renderer, ytd-transcript-search-panel-renderer');
-        return isVisible(panel) && panel.getAttribute('visibility') !== 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN' &&
-            (!body || isVisible(body)) &&
-            (!allPanelModels(panel).length || panelModels(panel).length > 0);
+        if (!isVisible(panel) || panel.getAttribute('visibility') === 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN' ||
+                (body && !isVisible(body))) return false;
+        const models = allPanelModels(panel);
+        return !models.length || models.some(currentModel);
     }
 
     const openTranscriptPanel = () => transcriptPanels().find(usablePanel) || null;
@@ -557,8 +566,10 @@
         }
     }
 
-    function ensureCopyButton(panel = openTranscriptPanel()) {
-        if (!pageReady() || !panel || !usablePanel(panel) || !hasSegments(panel)) return;
+    // Callers pass a panel that openTranscriptPanel just accepted. Checking it
+    // again would rescan every transcript row; Copy rechecks before reading it.
+    function ensureCopyButton(panel) {
+        if (!pageReady() || !panel || !hasSegments(panel)) return;
         const header = panel.querySelector('ytd-engagement-panel-title-header-renderer, #header, #title-header');
         const visibilitySlot = header?.querySelector('#visibility-button');
         const close = visibilitySlot?.querySelector('button');
@@ -853,14 +864,15 @@
         const control = event.target?.closest?.('button, [role="button"]');
         if (!control || control.id === ACTION_ID || control.id === COPY_ID) return;
         const panel = control.closest('ytd-engagement-panel-section-list-renderer');
-        if (panel && usablePanel(panel)) {
-            const button = panel.querySelector(`#${COPY_ID}`);
-            const binding = copyBindings.get(button);
+        const button = panel?.querySelector(`#${COPY_ID}`);
+        const binding = button && copyBindings.get(button);
+        // Transcript rows only seek, and long transcripts make this check costly.
+        if (binding && !control.closest(SEGMENTS) && usablePanel(panel)) {
             const models = panelModels(panel);
             const identities = models.map(modelIdentity);
             // Remember loaded data before another native language-menu interaction.
             // A label change alone is insufficient evidence that new data arrived.
-            if (binding && (identities.length !== binding.identities.length ||
+            if ((identities.length !== binding.identities.length ||
                     identities.some((identity, index) => identity !== binding.identities[index]))) {
                 copyBindings.set(button, { identities, languages: JSON.stringify(selectedLanguages(panel, models)) });
             }

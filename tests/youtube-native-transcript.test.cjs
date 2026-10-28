@@ -872,6 +872,29 @@ test('late native renderer data gets a short hydration window after its row arri
     }, { delayedActions: true, clocked: true });
 });
 
+test('clicking transcript rows to seek does not read the transcript data', async () => {
+    await fixture(async page => {
+        await open(page);
+        await page.evaluate(() => {
+            const row = document.querySelector('ytd-transcript-segment-renderer');
+            row.innerHTML = '<div role="button">Seek here</div>';
+        });
+        // Click synchronously so focus refreshes and retry timers cannot add reads.
+        const reads = await page.evaluate(() => {
+            const data = window.panel.data;
+            let count = 0;
+            Object.defineProperty(window.panel, 'data', { configurable: true, get: () => { count++; return data; } });
+            const seek = document.querySelector('ytd-transcript-segment-renderer [role="button"]');
+            for (let index = 0; index < 5; index++) seek.click();
+            Object.defineProperty(window.panel, 'data', { configurable: true, writable: true, value: data });
+            return count;
+        });
+        assert.equal(reads, 0);
+        await copyAndWait(page);
+        assert.deepEqual(await page.evaluate(() => window.clipboardWrites), ['First complete line\nSecond complete line']);
+    });
+});
+
 test('settled structural recovery ignores player and transcript descendant churn', async () => {
     await fixture(async page => {
         await page.evaluate(() => {
