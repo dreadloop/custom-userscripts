@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Not Interested Button
 // @namespace    custom-userscripts
-// @version      1.2.10
+// @version      1.2.11
 // @description  Adds a Not interested shortcut beside eligible video menus on English-language YouTube.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -65,8 +65,9 @@
         .ytLockupMetadataViewModelVertical:has(.${CLASS}):has(.ytLockupMetadataViewModelBottomRight) .ytLockupMetadataViewModelTextContainer {
             padding-right: 80px; box-sizing: border-box;
         }
-        /* Older/top-right variants reserve the full two-button width. */
-        .ytLockupMetadataViewModelHorizontal:has(.${CLASS}):not(:has(.ytLockupMetadataViewModelBottomRight)) .ytLockupMetadataViewModelTextContainer {
+        /* Older/top-right variants reserve the full two-button width. The watch
+           sidebar's moved menu sits below the text, so it needs no reserved width. */
+        .ytLockupMetadataViewModelHorizontal:has(.${CLASS}):not(.ytLockupMetadataViewModelMoveLockupOverflowMenuToBottomRight):not(:has(.ytLockupMetadataViewModelBottomRight)) .ytLockupMetadataViewModelTextContainer {
             padding-right: 80px; box-sizing: border-box;
         }
         :is(ytd-compact-video-renderer, ytd-video-renderer):has(.${CLASS}) #metadata {

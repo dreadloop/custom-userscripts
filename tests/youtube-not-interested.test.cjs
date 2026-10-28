@@ -620,6 +620,48 @@ test('moving the same native menu removes the old shortcut and refreshes its bin
     });
 });
 
+test('a watch-sidebar lockup with its menu moved to the bottom right keeps its full text width', async () => {
+    await fixture(async page => {
+        const layout = await page.evaluate(async () => {
+            // Mirrors the live watch sidebar: the metadata element carries the
+            // move-to-bottom-right class and the menu is absolute below the text.
+            const lockup = document.createElement('yt-lockup-view-model');
+            lockup.id = 'sidebar';
+            lockup.style.cssText = 'display:block; width:420px;';
+            lockup.innerHTML = `<div style="display:flex; position:relative; height:150px;">
+                <a href="/watch?v=sidebar" style="display:block; width:260px; flex:none;">Thumbnail</a>
+                <div style="position:relative; flex:1; min-width:0;">
+                    <yt-lockup-metadata-view-model style="display:flex;" class="ytLockupMetadataViewModelHost
+                        ytLockupMetadataViewModelHorizontal ytLockupMetadataViewModelCompact
+                        ytLockupMetadataViewModelMoveLockupOverflowMenuToBottomRight ytLockupMetadataViewModelHasMenuButton">
+                        <div class="ytLockupMetadataViewModelTextContainer" style="flex:1; min-width:0;"><h3 id="sidebar-title">Sidebar title</h3></div>
+                        <div class="ytLockupMetadataViewModelMenuButton" style="position:absolute; right:0; bottom:0;">
+                            <button-view-model><button class="native-menu">Menu</button></button-view-model>
+                        </div>
+                    </yt-lockup-metadata-view-model>
+                </div>
+            </div>`;
+            lockup.querySelector('button-view-model').data = window.cardModel('modern', 'fixture-token-b');
+            const text = lockup.querySelector('.ytLockupMetadataViewModelTextContainer');
+            const title = lockup.querySelector('#sidebar-title');
+            document.body.append(lockup);
+            const before = title.getBoundingClientRect().width;
+            await new Promise(resolve => setTimeout(resolve, 300));
+            const button = lockup.querySelector('.yt-quick-not-interested');
+            const textBox = text.getBoundingClientRect();
+            const buttonBox = button?.getBoundingClientRect();
+            const menuBox = lockup.querySelector('.native-menu').getBoundingClientRect();
+            return {
+                before, after: title.getBoundingClientRect().width, decorated: Boolean(button),
+                beside: buttonBox && buttonBox.right <= menuBox.left && buttonBox.top >= textBox.bottom
+            };
+        });
+        assert.ok(layout.decorated);
+        assert.equal(layout.after, layout.before, 'The shortcut must not narrow the sidebar title.');
+        assert.ok(layout.beside, 'The shortcut sits left of the menu, below the text.');
+    });
+});
+
 test('a malformed card does not prevent another valid card from being decorated', async () => {
     await fixture(async page => {
         await page.evaluate(() => {
