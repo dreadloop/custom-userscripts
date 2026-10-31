@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Native Transcript Button + Copy
 // @namespace    custom-userscripts
-// @version      1.4.1
+// @version      1.5.0
 // @description  Adds a Transcript shortcut and a Copy button to YouTube's native transcript panel.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -154,7 +154,7 @@
         error: () => makeSvg('M11 5h2v9h-2V5zm0 11h2v2h-2v-2z')
     };
 
-    function cloneYouTubeButton(source, { id, label, icon, iconOnly = false }) {
+    function cloneYouTubeButton(source, { id, label, icon }) {
         const button = source.cloneNode(true);
         // Preserve native decoration and typography, but never copied actions,
         // identifiers, hidden state, or references to another control's labels.
@@ -170,42 +170,28 @@
         }
         let iconHost = button.querySelector('.ytSpecButtonShapeNextIcon, ' +
             '.yt-spec-button-shape-next__icon, .yt-spec-button-shape-next__icon-leading');
-        const textHost = button.querySelector('.ytSpecButtonShapeNextButtonTextContent, ' +
-            '.yt-spec-button-shape-next__button-text-content');
+        button.querySelector('.ytSpecButtonShapeNextButtonTextContent, ' +
+            '.yt-spec-button-shape-next__button-text-content')?.remove();
         if (!iconHost) {
             iconHost = document.createElement('div');
             iconHost.className = 'ytSpecButtonShapeNextIcon ytSpecButtonShapeNextElevatedContent';
-            if (textHost) textHost.before(iconHost);
-            else button.prepend(iconHost);
+            button.prepend(iconHost);
         }
         iconHost.dataset.ytNativeTranscriptIcon = '1';
         iconHost.setAttribute('aria-hidden', 'true');
         iconHost.replaceChildren(icon);
-        if (iconOnly) textHost?.remove();
-        else if (textHost) {
-            const walker = document.createTreeWalker(textHost, NodeFilter.SHOW_TEXT);
-            const nodes = [];
-            while (walker.nextNode()) nodes.push(walker.currentNode);
-            const labelNode = nodes.find(node => node.textContent.trim());
-            if (labelNode) for (const node of nodes) node.textContent = node === labelNode ? label : '';
-            else textHost.append(label);
-        } else {
-            const text = document.createElement('div');
-            text.className = 'ytSpecButtonShapeNextButtonTextContent';
-            text.textContent = label;
-            iconHost.after(text);
-        }
-        if (!iconOnly) {
-            // The overflow control is circular. Its clone needs the native
-            // icon-and-label shape when Share itself is inside the menu.
-            for (const [circle, leading] of [
-                ['ytSpecButtonShapeNextIconButton', 'ytSpecButtonShapeNextIconLeading'],
-                ['yt-spec-button-shape-next--icon-button', 'yt-spec-button-shape-next--icon-leading']
-            ]) {
-                if (button.classList.contains(circle)) {
-                    button.classList.replace(circle, leading);
-                }
-            }
+        // An unhydrated template can hold its label as bare text.
+        const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+        const strays = [];
+        while (walker.nextNode()) if (walker.currentNode.textContent.trim()) strays.push(walker.currentNode);
+        for (const node of strays) node.remove();
+        // A labelled template, such as the older pill Share, keeps its side
+        // padding unless the clone takes the native circular shape.
+        for (const [circle, leading] of [
+            ['ytSpecButtonShapeNextIconButton', 'ytSpecButtonShapeNextIconLeading'],
+            ['yt-spec-button-shape-next--icon-button', 'yt-spec-button-shape-next--icon-leading']
+        ]) {
+            if (button.classList.contains(leading)) button.classList.replace(leading, circle);
         }
         button.id = id;
         button.type = 'button';
@@ -581,7 +567,7 @@
             return;
         }
         slot?.remove();
-        const button = cloneYouTubeButton(close, { id: COPY_ID, label: 'Copy transcript', icon: icons.copy(), iconOnly: true });
+        const button = cloneYouTubeButton(close, { id: COPY_ID, label: 'Copy transcript', icon: icons.copy() });
         // Use an inert peer, not a cloned native custom element/controller.
         slot = document.createElement('span');
         slot.setAttribute(COPY_SLOT_ATTR, '1');

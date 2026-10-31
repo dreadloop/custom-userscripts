@@ -109,6 +109,7 @@ async function fixture(run, options = {}) {
                 videoDetails: { videoId: 'fixture-video' }
             };
             if (config.selectedLanguage) document.querySelector('#label-text').textContent = config.selectedLanguage;
+            if (config.pillShare) document.querySelector('#native-share').classList.add('ytSpecButtonShapeNextIconLeading');
             window.showPanel = () => {
                 window.panel.style.display = 'block';
                 window.panel.setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED');
@@ -296,13 +297,29 @@ test('Transcript remains available when Share is only in the overflow menu', asy
     await fixture(async page => {
         const button = page.locator(action);
         await button.waitFor();
-        assert.equal(await button.innerText(), 'Transcript');
+        assert.equal(await button.innerText(), '');
         assert.equal(await button.getAttribute('aria-label'), 'Transcript');
-        assert.equal(await button.evaluate(node => node.classList.contains('ytSpecButtonShapeNextIconButton')), false);
+        assert.equal(await button.evaluate(node => node.classList.contains('ytSpecButtonShapeNextIconButton')), true);
         assert.equal(await button.evaluate(node => node.parentElement.parentElement.id), 'native-vote');
         await open(page);
         assert.equal(await page.evaluate(() => window.nativeOpenCalls), 1);
     }, { overflowShare: true });
+});
+
+test('Transcript is a circular icon button even when Share has a label', async () => {
+    await fixture(async page => {
+        const button = page.locator(action);
+        await button.waitFor();
+        const state = await button.evaluate(node => ({
+            text: node.innerText, svg: Boolean(node.querySelector('svg')), classes: [...node.classList]
+        }));
+        assert.equal(state.text, '');
+        assert.equal(state.svg, true);
+        assert.ok(state.classes.includes('ytSpecButtonShapeNextIconButton'));
+        assert.ok(!state.classes.includes('ytSpecButtonShapeNextIconLeading'));
+        assert.equal(await button.getAttribute('aria-label'), 'Transcript');
+        assert.equal((await page.locator('#native-share').innerText()).trim(), 'Share');
+    }, { pillShare: true });
 });
 
 test('the overflow fallback stays connected when Share returns after startup retries', async () => {
