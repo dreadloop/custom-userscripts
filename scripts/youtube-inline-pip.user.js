@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Inline PiP Button
 // @namespace    custom-userscripts
-// @version      1.4.0
-// @description  Adds a picture-in-picture toggle beside the YouTube player's settings button.
+// @version      1.5.0
+// @description  Adds a picture-in-picture toggle beside the YouTube player's settings button and maps it to the P key.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @noframes
@@ -104,36 +104,60 @@
         update();
     }
 
-    async function toggle(event) {
+    function toggle(event) {
         event.preventDefault();
         event.stopPropagation();
-        if (!running || operation || event.currentTarget !== button || !button?.isConnected) return;
+        if (event.currentTarget === button) changePictureInPicture();
+    }
+
+    function editing(event) {
+        return event.composedPath().some(node => node instanceof Element && (
+            node.matches('input, textarea, select') || node.isContentEditable ||
+            node.closest('[role="textbox"], [role="searchbox"]')));
+    }
+
+    function onKeyDown(event) {
+        if (!running || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey ||
+            event.shiftKey || event.repeat || event.isComposing || event.keyCode === 229) return;
+        if (event.key?.toLowerCase() !== 'p' || editing(event)) return;
+        // The shortcut claims the key only when it will change PiP, leaving it
+        // to the page while the video cannot enter or leave it.
+        if (changePictureInPicture()) event.preventDefault();
+    }
+
+    // Starts the change in this key or click event and reports whether it did.
+    function changePictureInPicture() {
+        if (!running || operation) return false;
         // Read the current player and media at activation, even if a queued DOM
         // reconciliation has not run yet. Never act through a detached control.
         reconcile();
-        if (event.currentTarget !== button || button.disabled || !video?.isConnected) return;
+        if (!button?.isConnected || button.disabled || !video?.isConnected) return false;
         const job = { button, video, focused: document.activeElement === button };
         operation = job;
         update();
+        let request;
         try {
-            // Invoke directly in this click, before awaiting, to retain the
+            // Invoke directly here, before awaiting, so the call retains the
             // browser's transient user activation. Another video's PiP is replaced.
-            if (document.pictureInPictureElement === video) await document.exitPictureInPicture();
-            else await video.requestPictureInPicture();
-        } catch {
+            request = document.pictureInPictureElement === video ?
+                document.exitPictureInPicture() : video.requestPictureInPicture();
+        } catch (error) {
+            request = Promise.reject(error);
+        }
+        request.catch(() => {
             // Error objects can contain media URLs or page details.
             console.warn('[YouTube Inline PiP] Unable to change picture-in-picture mode.');
-        } finally {
+        }).finally(() => {
             if (operation === job) operation = null;
-            if (running) {
-                reconcile();
-                // Disabling a focused button drops its focus. Restore only that
-                // loss, without overriding a new control or a user's chosen focus.
-                if (job.focused && button === job.button && video === job.video &&
-                    button.isConnected && !button.disabled && document.hasFocus() &&
-                    document.activeElement === document.body) button.focus({ preventScroll: true });
-            }
-        }
+            if (!running) return;
+            reconcile();
+            // Disabling a focused button drops its focus. Restore only that
+            // loss, without overriding a new control or a user's chosen focus.
+            if (job.focused && button === job.button && video === job.video &&
+                button.isConnected && !button.disabled && document.hasFocus() &&
+                document.activeElement === document.body) button.focus({ preventScroll: true });
+        });
+        return true;
     }
 
     function relevant(node) {
@@ -177,6 +201,7 @@
 
     document.addEventListener('yt-navigate-start', stop);
     document.addEventListener('yt-navigate-finish', start);
+    window.addEventListener('keydown', onKeyDown);
     window.addEventListener('pagehide', stop);
     window.addEventListener('pageshow', start);
     start();

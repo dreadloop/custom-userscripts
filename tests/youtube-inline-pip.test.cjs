@@ -340,6 +340,78 @@ test('keyboard Enter and Space toggle only the owned video and reflect native ev
     });
 });
 
+test('P toggles PiP on and off and ignores typing, modifiers, and held keys', async () => {
+    await fixture(async page => {
+        await page.keyboard.press('p');
+        await enabled(page);
+        assert.equal(await page.locator(control).getAttribute('aria-pressed'), 'true');
+        await page.keyboard.press('Shift+P');
+        await page.keyboard.press('p');
+        await enabled(page);
+        assert.equal(await page.locator(control).getAttribute('aria-pressed'), 'false');
+        assert.deepEqual(await page.evaluate(() => window.requests), ['main-video']);
+        assert.equal(await page.evaluate(() => window.exits), 1);
+
+        await page.evaluate(() => {
+            const fields = document.createElement('div');
+            fields.innerHTML = '<input id="field"><textarea id="area"></textarea>' +
+                '<div id="rich" contenteditable="true"></div>';
+            document.body.append(fields);
+        });
+        for (const selector of ['#field', '#area', '#rich']) {
+            await page.locator(selector).focus();
+            await page.keyboard.press('p');
+        }
+        await page.evaluate(() => {
+            for (const modifier of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }]) {
+                document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true, ...modifier }));
+            }
+            document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', repeat: true, bubbles: true }));
+        });
+        assert.deepEqual(await page.evaluate(() => window.requests), ['main-video']);
+        assert.equal(await page.evaluate(() => window.exits), 1);
+
+        await page.evaluate(() => document.querySelector('#rich').blur());
+        await page.keyboard.press('p');
+        await enabled(page);
+        assert.equal(await page.locator(control).getAttribute('aria-pressed'), 'true');
+        assert.deepEqual(await page.evaluate(() => window.requests), ['main-video', 'main-video']);
+    });
+});
+
+test('P is left to the page when PiP cannot start', async () => {
+    for (const options of [{ videoFlags: { readyState: 0 } }, { noControls: true }, { noPlayer: true }]) {
+        await fixture(async page => {
+            const prevented = await page.evaluate(() => {
+                const event = new KeyboardEvent('keydown', { key: 'p', bubbles: true, cancelable: true });
+                document.body.dispatchEvent(event);
+                return event.defaultPrevented;
+            });
+            assert.equal(prevented, false);
+            assert.deepEqual(await page.evaluate(() => window.requests), []);
+        }, options);
+    }
+});
+
+test('P respects a pending request and does not start a second one', async () => {
+    await fixture(async page => {
+        await page.evaluate(() => { window.requestMode = 'pending'; });
+        await page.locator(control).focus();
+        await page.keyboard.press('p');
+        await page.keyboard.press('p');
+        assert.deepEqual(await page.evaluate(() => window.requests), ['main-video']);
+        assert.equal(await page.locator(control).isDisabled(), true);
+        await page.evaluate(() => window.resolveRequest());
+        await enabled(page);
+        assert.equal(await page.locator(control).getAttribute('aria-pressed'), 'true');
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'custom-inline-pip');
+        await page.keyboard.press('p');
+        await enabled(page);
+        assert.equal(await page.evaluate(() => window.exits), 1);
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'custom-inline-pip');
+    });
+});
+
 test('pending keyboard operations preserve focus moved to an external control', async () => {
     await fixture(async page => {
         await page.evaluate(() => {

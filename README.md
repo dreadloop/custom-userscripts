@@ -21,9 +21,10 @@ Adds a button beside each video's menu that runs YouTube's own Not interested ac
 
 ### [YouTube inline PiP button](scripts/youtube-inline-pip.user.js)
 
-Adds a picture-in-picture button beside the player's settings button. Click it, or press Enter or Space on it, to enter or leave PiP.
+Adds a picture-in-picture button beside the player's settings button. Click it, or press Enter or Space on it, to enter or leave PiP. Press `P` anywhere on the page to do the same thing.
 
 - The button is disabled until the video is ready, and while a video blocks PiP.
+- The `P` shortcut ignores typing, held modifier keys, and held-down repeats. It is left to the page when PiP cannot change.
 - Navigating within YouTube leaves an open PiP window open.
 
 ### [YouTube transcript button and copy](scripts/youtube-native-transcript.user.js)
