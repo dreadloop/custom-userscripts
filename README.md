@@ -122,3 +122,7 @@ Each test loads a script into a hand-built page that imitates the parts of the s
 ## Privacy
 
 Keep credentials, personal identifiers, local paths, browser state, and Tampermonkey exports out of the repository. Before a push, review everything it will send, including commit messages and author identities.
+
+## AI use
+
+This project was written entirely by AI. I made most of the product and design calls, but I haven't read or written a single line in this repo... except this one.
