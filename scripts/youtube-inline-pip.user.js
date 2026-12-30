@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Inline PiP Button
 // @namespace    custom-userscripts
-// @version      1.5.1
+// @version      1.5.2
 // @description  Adds a picture-in-picture toggle beside the YouTube player's settings button and maps it to the P key.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -21,7 +21,7 @@
     document[KEY] = true;
 
     const PARTS = '#movie_player,video,.ytp-settings-button,.ytp-right-controls';
-    const ICON = 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 2v12h16V6Zm8 5h6v5h-6Z';
+    const ICON = 'M3 4h18a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 2v12h18V6Zm10 5.5h6v4.5h-6Z';
     const EVENTS = ['loadedmetadata', 'loadeddata', 'emptied', 'error',
         'enterpictureinpicture', 'leavepictureinpicture'];
     let running = false;
