@@ -43,6 +43,15 @@ Stops thumbnails from playing a preview because the page scrolled under a restin
 - Leaves YouTube's inline playback setting unchanged.
 - Depends on YouTube's internal preview events. After a YouTube redesign, check previews on the home feed and in watch-page recommendations.
 
+### [YouTube home feed extender](scripts/youtube-home-feed-extender.user.js)
+
+When the home feed runs out of videos, keeps it going with a mix of videos from the topic chips at the top of the page, and leaves out videos the feed already showed.
+
+- Skips the All, Custom feed, Watched, and Posts chips. It recognizes them only with YouTube's interface set to English.
+- The feed still ends once every topic is used up.
+- Picking a topic shows only that topic, even where YouTube would add videos from the topic you just left. Returning to All resumes the longer feed where it stopped.
+- The script intercepts YouTube's feed requests and repeats them for more videos, at most six extra requests per batch. It goes over six only when the feed would otherwise end with topics unused. It contacts only YouTube.
+
 ## Install
 
 Tampermonkey runs each script from this checkout through a stub. A stub is the script's header plus one `@require` line that points at the file in `scripts/`:
