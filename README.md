@@ -159,6 +159,12 @@ Keep credentials, personal identifiers, local paths, browser state, and Tampermo
 
 This project was written entirely by AI. I made most of the product and design calls, but I haven't read or written a single line in this repo... except this one.
 
+## Contributing
+
+Bug reports and fixes are welcome, especially when a YouTube change breaks a script. Search open and closed issues and pull requests first, and say which script, browser, and userscript manager you used.
+
+I'm not taking feature requests or new scripts. These are built around my own preferences, but they're MIT-licensed, so you're welcome to fork them.
+
 ## License
 
 [MIT](LICENSE)
