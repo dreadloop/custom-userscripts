@@ -819,6 +819,18 @@ test('long models preserve all speech and still reject pagination after thousand
     }, { lines, continuation });
 });
 
+test('Copy handles a modern transcript with thousands of segments', async () => {
+    const lines = Array.from({ length: 8000 }, (_, index) => `Transcript line ${index}`);
+    await fixture(async page => {
+        await setModernTranscript(page, modernTranscript(lines));
+        await open(page);
+        await page.locator(copy).click();
+        await page.waitForFunction(() => window.clipboardWrites.length > 0 ||
+            /failed/i.test(document.querySelector('#yt-native-transcript-copy')?.getAttribute('aria-label')));
+        assert.deepEqual(await page.evaluate(() => window.clipboardWrites), [lines.join('\n')]);
+    });
+});
+
 test('late action-row creation recovers without another YouTube navigation event', async () => {
     await fixture(async page => {
         for (let elapsed = 0; elapsed < 6000; elapsed += 250) await page.clock.fastForward(250);

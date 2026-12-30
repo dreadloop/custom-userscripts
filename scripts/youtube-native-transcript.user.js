@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Native Transcript Button + Copy
 // @namespace    custom-userscripts
-// @version      1.5.0
+// @version      1.5.1
 // @description  Adds a Transcript shortcut and a Copy button to YouTube's native transcript panel.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
@@ -629,10 +629,9 @@
     function modernTranscriptText(list) {
         const lines = [];
         const seen = new WeakSet();
-        let budget = 15000;
         const visitAll = items => Array.isArray(items) && items.every(visit);
         function visit(value) {
-            if (!value || typeof value !== 'object' || seen.has(value) || !budget-- || hasContinuation(value)) return false;
+            if (!value || typeof value !== 'object' || seen.has(value) || hasContinuation(value)) return false;
             seen.add(value);
             // Follow only the native transcript's ordered content lists. Chapter
             // headers, commands and lazy DOM rows are not spoken transcript text.
