@@ -71,4 +71,4 @@ The fixtures encode what YouTube's markup and data looked like when someone last
 - Before a commit, review the diff and stage only the intended files. Add no AI or agent attribution to commits.
 - Before a push, inspect every commit it will send, including messages and author and committer identities.
 - Keep secrets, personal identifiers, private URLs, local paths, browser state, and Tampermonkey exports out of the repository. The generated stubs contain a local path and must stay in `work/`.
-- Report a sensitive finding by category and location without repeating its value. A private remote does not waive this review.
+- Report a sensitive finding by category and location without repeating its value. This review applies to every push, whether the repository is public or private.
