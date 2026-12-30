@@ -38,7 +38,7 @@ Tampermonkey loads `scripts/` through local stubs, so a saved edit runs in the u
 
 - Standalone JavaScript. No build step, no imports, no code shared between scripts. Ask before adding tooling or a dependency.
 - Wrap each script in one function with `'use strict'`. Indent with 4 spaces.
-- Header order: `@name`, `@namespace`, `@version`, `@description`, `@match`, `@run-at`, optional `@noframes`, `@grant`. Use the namespace `custom-userscripts` and declare `@run-at` explicitly.
+- Header order: `@name`, `@namespace`, `@version`, `@description`, `@match`, `@run-at`, optional `@noframes`, `@grant`, `@license`. Use the namespace `custom-userscripts` and declare `@run-at` explicitly.
 - Keep matches, grants, and frame access as narrow as the script needs. Explain any expansion to the user before making it.
 - Keep a script's `@name` and `@namespace` unless the user asks for a change. Add no update or download URLs.
 - Give every id, class, attribute, and global that a script adds to a page a name specific to that script, so it cannot collide with the site's own names. Keep the existing names, because the tests and the user's installed state refer to them.

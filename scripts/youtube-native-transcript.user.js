@@ -1,13 +1,14 @@
 // ==UserScript==
 // @name         YouTube Native Transcript Button + Copy
 // @namespace    custom-userscripts
-// @version      1.5.1
+// @version      1.5.2
 // @description  Adds a Transcript shortcut and a Copy button to YouTube's native transcript panel.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @noframes
 // @grant        GM_setClipboard
 // @grant        unsafeWindow
+// @license      MIT
 // ==/UserScript==
 
 (() => {

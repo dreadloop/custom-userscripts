@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name         YouTube Not Interested Button
 // @namespace    custom-userscripts
-// @version      1.2.11
+// @version      1.2.12
 // @description  Adds a Not interested shortcut beside eligible video menus on English-language YouTube.
 // @match        https://www.youtube.com/*
 // @run-at       document-idle
 // @noframes
 // @grant        none
+// @license      MIT
 // ==/UserScript==
 
 (() => {
@@ -257,14 +258,15 @@
             button.className = CLASS;
             button.title = 'Not interested';
             button.setAttribute('aria-label', 'Not interested');
-            // YouTube's Not interested icon is a circle with a diagonal slash.
             const ns = 'http://www.w3.org/2000/svg';
             const svg = document.createElementNS(ns, 'svg');
             svg.setAttribute('viewBox', '0 0 24 24');
             svg.setAttribute('aria-hidden', 'true');
             const path = document.createElementNS(ns, 'path');
-            path.setAttribute('d', 'M12 1C5.925 1 1 5.925 1 12s4.925 11 11 11 11-4.925 11-11S18.075 1 12 1Zm0 2a9 9 0 018.246 12.605L4.755 6.661A8.99 8.99 0 0112 3ZM3.754 8.393l15.491 8.944A9 9 0 013.754 8.393Z');
-            path.setAttribute('fill', 'currentColor');
+            path.setAttribute('d', 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM4.93 4.93l14.14 14.14');
+            path.setAttribute('fill', 'none');
+            path.setAttribute('stroke', 'currentColor');
+            path.setAttribute('stroke-width', '2');
             svg.append(path);
             button.append(svg);
             host.classList.add(`${CLASS}-host`);

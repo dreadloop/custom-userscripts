@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name         YouTube Scroll Preview Guard
 // @namespace    custom-userscripts
-// @version      1.0.1
+// @version      1.0.2
 // @description  Keep thumbnails still after scrolling until you move the pointer.
 // @match        https://www.youtube.com/*
 // @run-at       document-start
 // @noframes
 // @grant        none
+// @license      MIT
 // ==/UserScript==
 
 (() => {
